@@ -123,8 +123,18 @@ void pk_cam_input(pk_cam* cam, const sapp_event* ev);
 
 //--TEXTURES&IMAGES---------------------------------------------------
 
-//Generate mips on gpu. Not supported on GLES backend.
-sg_image pk_gen_mipmaps_gpu(sg_image src, int width, int height, int mip_levels);
+///Resources needed to generate mips on the gpu.
+typedef struct pk_mipgen {
+    sg_shader shader;
+    sg_pipeline pipeline;
+} pk_mipgen;
+
+bool pk_init_mipgen(pk_mipgen* mipgen);
+void pk_release_mipgen(pk_mipgen* mipgen);
+
+//Generate mips on gpu. Not supported on GLES backend. Returns an invalid image on fail.
+//Assumes RGBA8 format for now. src only needs to carry mip level 0.
+sg_image pk_gen_mipmaps_gpu(pk_mipgen* mipgen, const sg_image_desc* src, int mip_levels);
 //Generate mips on cpu. Assumes RGBA8 format for now.
 sg_image_desc pk_gen_mipmaps_cpu(pk_allocator* allocator, const sg_image_desc* src, int mip_levels);
 

@@ -22,6 +22,7 @@ static uint8_t dds_buffer[BUFFER_SIZE];
 static sg_image dds;
 static sg_view dds_view;
 static pk_allocator allocator;
+static pk_mipgen mipgen;
 
 static void primitive_loaded(m3d_t* m3d, void* udata) {
     (void)udata;
@@ -32,10 +33,9 @@ static void primitive_loaded(m3d_t* m3d, void* udata) {
 
 static void webp_loaded(sg_image_desc* desc, void* udata) {
     (void)udata;
-    sg_image tmp = sg_make_image(desc);
     //if 0 is passed as mip_levels, poki will pick the number of mips.
-    webp = pk_gen_mipmaps_gpu(tmp, desc->width, desc->height, 0);
-    sg_destroy_image(tmp);
+    webp = pk_gen_mipmaps_gpu(&mipgen, desc, 0);
+    pk_assert(webp.id != SG_INVALID_ID);
     pk_release_image_desc(&allocator, desc);
     sg_init_view(webp_view, &(sg_view_desc) {
         .texture.image = webp,
@@ -180,6 +180,7 @@ static void frame(void) {
 }
 
 static void cleanup(void) {
+    pk_release_mipgen(&mipgen);
     pk_shutdown();
 }
 

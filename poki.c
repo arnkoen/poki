@@ -180,80 +180,100 @@ void pk_cam_input(pk_cam* cam, const sapp_event* ev) {
 //--TEXTURES-----------------------------------------------------------------------
 //---------------------------------------------------------------------------------
 
-//WIP! I have the feeling, this should be much simpler!
-//It seems images cannot have sg_usage::storage_image and sg_usage::texture at the same time?
-//If you stumble accros this code and have suggestions for improvement, please let me know!
-sg_image pk_gen_mipmaps_gpu(sg_image src, int width, int height, int mip_levels) {
+//An image can't be bound as a texture *and* as a storage image in the same
+//sg_apply_bindings() call (VALIDATE_ABND_TEXTURE_VS_STORAGEIMAGE_BINDING), and that
+//check compares image ids, not subresources. Two storage image views of the same image
+//are fine though, so the shader reads the source level through a readwrite storage
+//image instead of sampling it. That's what lets the whole chain be generated in place.
+
+bool pk_init_mipgen(pk_mipgen* mipgen) {
+    pk_assert(mipgen);
+    if (mipgen->pipeline.id != SG_INVALID_ID) {
+        return sg_query_pipeline_state(mipgen->pipeline) == SG_RESOURCESTATE_VALID;
+    }
+    if (!sg_query_features().compute) {
+        return false;
+    }
+    mipgen->shader = sg_make_shader(generate_mip_shader_desc(sg_query_backend()));
+    mipgen->pipeline = sg_make_pipeline(&(sg_pipeline_desc) {
+        .shader = mipgen->shader,
+        .compute = true,
+    });
+    if ((sg_query_shader_state(mipgen->shader) != SG_RESOURCESTATE_VALID) ||
+        (sg_query_pipeline_state(mipgen->pipeline) != SG_RESOURCESTATE_VALID))
+    {
+        pk_release_mipgen(mipgen);
+        return false;
+    }
+    return true;
+}
+
+void pk_release_mipgen(pk_mipgen* mipgen) {
+    pk_assert(mipgen);
+    sg_destroy_pipeline(mipgen->pipeline);
+    sg_destroy_shader(mipgen->shader);
+    *mipgen = (pk_mipgen){0};
+}
+
+sg_image pk_gen_mipmaps_gpu(pk_mipgen* mipgen, const sg_image_desc* src, int mip_levels) {
+    pk_assert(src);
+    pk_assert(src->pixel_format == _SG_PIXELFORMAT_DEFAULT || src->pixel_format == SG_PIXELFORMAT_RGBA8);
+    pk_assert(src->data.mip_levels[0].ptr && src->data.mip_levels[0].size > 0);
+
+    const int width = src->width;
+    const int height = src->height;
+
     int levels = 0;
     if (mip_levels <= 0) {
         levels = cro_GetMipMapLevels(width, height);
     } else {
         levels = mip_levels;
     }
+    if (levels > SG_MAX_MIPMAPS) {
+        levels = SG_MAX_MIPMAPS;
+    }
+    pk_assert(levels > 0);
 
-    //destination images for ping-pong
-    sg_image dst_img_a = sg_make_image(&(sg_image_desc) {
+    if (!pk_init_mipgen(mipgen)) {
+        return (sg_image){0};
+    }
+
+    //storage images can't be created with initial content, so mip level 0 is written
+    //into the image while it is still unsealed
+    sg_image img = sg_make_image(&(sg_image_desc) {
         .width = width,
         .height = height,
         .pixel_format = SG_PIXELFORMAT_RGBA8,
         .num_mipmaps = levels,
-        .usage.storage_image = true,
+        .usage = {
+            .storage_image = true,
+            .write_unsealed = true,
+        },
     });
-
-    sg_image dst_img_b = sg_make_image(&(sg_image_desc) {
-        .width = width,
-        .height = height,
-        .pixel_format = SG_PIXELFORMAT_RGBA8,
-        .num_mipmaps = levels,
-        .usage.storage_image = true,
+    sg_write_image_unsealed(&(sg_write_image_desc) {
+        .src.data = src->data.mip_levels[0],
+        .dst.image = img,
     });
+    sg_seal_image(img);
 
-    sg_sampler img_sampler = sg_make_sampler(&(sg_sampler_desc) {
-        .min_filter = SG_FILTER_LINEAR,
-        .mag_filter = SG_FILTER_LINEAR,
-        .mipmap_filter = SG_FILTER_LINEAR,
-    });
+    //one view per mip level, created up front so the whole chain fits into a single
+    //compute pass. Level N-1 is bound readwrite as the source, level N writeonly as
+    //the destination.
+    sg_view mip_view[SG_MAX_MIPMAPS] = {0};
+    for (int mip = 0; mip < levels; mip++) {
+        mip_view[mip] = sg_make_view(&(sg_view_desc) {
+            .storage_image.image = img,
+            .storage_image.mip_level = mip,
+        });
+    }
 
-    sg_shader mip_shader = sg_make_shader(generate_mip_shader_desc(sg_query_backend()));
-    sg_pipeline compute_pip = sg_make_pipeline(&(sg_pipeline_desc) {
-        .shader = mip_shader,
-        .compute = true,
-    });
-
-    //copy mip level 0 from source to dst_img_a
-    sg_view src_mip0_view = sg_make_view(&(sg_view_desc) {
-        .texture.image = src,
-    });
-
-    sg_view dst_mip0_view = sg_make_view(&(sg_view_desc) {
-        .storage_image.image = dst_img_a,
-        .storage_image.mip_level = 0,
-    });
-
+    //sokol issues the required memory barriers in sg_apply_bindings(), not at pass
+    //boundaries, so all dispatches can share one pass. Note there is no sg_commit()
+    //in here - that ends the *caller's* frame.
     sg_begin_pass(&(sg_pass) {
         .compute = true,
     });
-
-    sg_apply_pipeline(compute_pip);
-    sg_apply_bindings(&(sg_bindings) {
-        .samplers[0] = img_sampler,
-        .views[0] = src_mip0_view,
-        .views[1] = dst_mip0_view,
-    });
-
-    int num_groups_x = (width + 7) / 8;
-    int num_groups_y = (height + 7) / 8;
-    sg_dispatch(num_groups_x, num_groups_y, 1);
-
-    sg_end_pass();
-    sg_commit();
-
-    sg_destroy_view(src_mip0_view);
-    sg_destroy_view(dst_mip0_view);
-
-    //generate remaining mip levels using ping-pong
-    sg_image read_img = dst_img_a;
-    sg_image write_img = dst_img_b;
+    sg_apply_pipeline(mipgen->pipeline);
 
     for (int mip = 1; mip < levels; mip++) {
         int mip_width = width >> mip;
@@ -262,74 +282,19 @@ sg_image pk_gen_mipmaps_gpu(sg_image src, int width, int height, int mip_levels)
         if (mip_width < 1) mip_width = 1;
         if (mip_height < 1) mip_height = 1;
 
-        //read from previous mip level in read_img, write to current mip level in write_img
-        sg_view src_view = sg_make_view(&(sg_view_desc) {
-            .texture.image = read_img,
-            .texture.mip_levels = { .base = mip - 1, .count = 1 },
-        });
-
-        sg_view dst_view = sg_make_view(&(sg_view_desc) {
-            .storage_image.image = write_img,
-            .storage_image.mip_level = mip,
-        });
-
-        sg_begin_pass(&(sg_pass) {
-            .compute = true,
-        });
-
-        sg_apply_pipeline(compute_pip);
         sg_apply_bindings(&(sg_bindings) {
-            .samplers[0] = img_sampler,
-            .views[0] = src_view,
-            .views[1] = dst_view,
+            .views[0] = mip_view[mip - 1],
+            .views[1] = mip_view[mip],
         });
-
-        //calculate dispatch size for current mip level
-        num_groups_x = (mip_width + 7) / 8;
-        num_groups_y = (mip_height + 7) / 8;
-        sg_dispatch(num_groups_x, num_groups_y, 1);
-
-        sg_end_pass();
-        sg_commit();
-
-        sg_destroy_view(src_view);
-        sg_destroy_view(dst_view);
-
-        //copy generated mip level back to dst_img_a
-        sg_view copy_src = sg_make_view(&(sg_view_desc) {
-            .texture.image = write_img,
-            .texture.mip_levels = { .base = mip, .count = 1 },
-        });
-
-        sg_view copy_dst = sg_make_view(&(sg_view_desc) {
-            .storage_image.image = read_img,
-            .storage_image.mip_level = mip,
-        });
-
-        sg_begin_pass(&(sg_pass) {
-            .compute = true,
-        });
-
-        sg_apply_pipeline(compute_pip);
-        sg_apply_bindings(&(sg_bindings) {
-            .samplers[0] = img_sampler,
-            .views[0] = copy_src,
-            .views[1] = copy_dst,
-        });
-
-        sg_dispatch(num_groups_x, num_groups_y, 1);
-
-        sg_end_pass();
-        sg_commit();
-
-        sg_destroy_view(copy_src);
-        sg_destroy_view(copy_dst);
+        sg_dispatch((mip_width + 7) / 8, (mip_height + 7) / 8, 1);
     }
-    sg_destroy_sampler(img_sampler);
-    sg_destroy_image(dst_img_b);
-    sg_destroy_pipeline(compute_pip);
-    sg_destroy_shader(mip_shader);
-    return read_img;
+
+    sg_end_pass();
+
+    for (int mip = 0; mip < levels; mip++) {
+        sg_destroy_view(mip_view[mip]);
+    }
+    return img;
 }
 
 sg_image_desc pk_gen_mipmaps_cpu(pk_allocator *allocator, const sg_image_desc *src, int mip_levels) {

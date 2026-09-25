@@ -1,6 +1,9 @@
 @cs generate_mip
-layout(binding=0) uniform texture2D src_mip;
-layout(binding=0) uniform sampler smp;
+//src_mip is bound as a readwrite storage image rather than a texture on purpose: an
+//image can't be bound as a texture and a storage image in the same sg_apply_bindings()
+//call, but two storage image views of the same image are fine. That's what lets us
+//generate the whole chain in place instead of ping-ponging between two images.
+layout(binding=0, rgba8) uniform image2D src_mip;
 layout(binding=1, rgba8) uniform writeonly image2D dst_mip;
 
 layout(local_size_x=8, local_size_y=8, local_size_z=1) in;
@@ -13,16 +16,17 @@ void main() {
         return;
     }
 
-    //normalized coordinates for sampling the source mip
-    //sample from the center of 4 source pixels
-    vec2 src_size = vec2(textureSize(sampler2D(src_mip, smp), 0));
-    vec2 texel_size = 1.0 / src_size;
+    //2x2 box filter. The min() clamps keep the taps in bounds when the source level
+    //has odd dimensions (in that case the last row/column is dropped, same as the
+    //cpu path in cro_mipmap.h).
+    ivec2 src_size = imageSize(src_mip);
+    ivec2 s0 = min(dst_coord * 2, src_size - 1);
+    ivec2 s1 = min(s0 + 1, src_size - 1);
 
-    //map destination pixel to source texture coordinates
-    vec2 uv = (vec2(dst_coord) + 0.5) / vec2(dst_size);
-
-    //the sampler will automatically interpolate
-    vec4 color = texture(sampler2D(src_mip, smp), uv);
+    vec4 color = 0.25 * (imageLoad(src_mip, ivec2(s0.x, s0.y))
+                       + imageLoad(src_mip, ivec2(s1.x, s0.y))
+                       + imageLoad(src_mip, ivec2(s0.x, s1.y))
+                       + imageLoad(src_mip, ivec2(s1.x, s1.y)));
 
     imageStore(dst_mip, dst_coord, color);
 }
