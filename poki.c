@@ -31,6 +31,9 @@
 
 #define PK_DEF(val, def) ((val == 0) ? def : val)
 
+//sokol_gfx no longer exposes SG_MAX_MIPMAPS publicly, this mirrors its internal limit
+#define PK_MAX_MIPMAPS (16)
+
 
 //---------------------------------------------------------------------------------
 //--ALLOCATOR----------------------------------------------------------------------
@@ -180,12 +183,6 @@ void pk_cam_input(pk_cam* cam, const sapp_event* ev) {
 //--TEXTURES-----------------------------------------------------------------------
 //---------------------------------------------------------------------------------
 
-//An image can't be bound as a texture *and* as a storage image in the same
-//sg_apply_bindings() call (VALIDATE_ABND_TEXTURE_VS_STORAGEIMAGE_BINDING), and that
-//check compares image ids, not subresources. Two storage image views of the same image
-//are fine though, so the shader reads the source level through a readwrite storage
-//image instead of sampling it. That's what lets the whole chain be generated in place.
-
 bool pk_init_mipgen(pk_mipgen* mipgen) {
     pk_assert(mipgen);
     if (mipgen->pipeline.id != SG_INVALID_ID) {
@@ -218,10 +215,13 @@ void pk_release_mipgen(pk_mipgen* mipgen) {
 sg_image pk_gen_mipmaps_gpu(pk_mipgen* mipgen, const sg_image_desc* src, int mip_levels) {
     pk_assert(src);
     pk_assert(src->pixel_format == _SG_PIXELFORMAT_DEFAULT || src->pixel_format == SG_PIXELFORMAT_RGBA8);
-    pk_assert(src->data.mip_levels[0].ptr && src->data.mip_levels[0].size > 0);
+    pk_assert(src->data.ptr && src->data.size > 0);
 
     const int width = src->width;
     const int height = src->height;
+    //src->data holds all mip levels tightly packed, only the base level is needed here
+    const size_t base_size = (size_t)sg_query_surface_pitch(SG_PIXELFORMAT_RGBA8, width, height, 1);
+    pk_assert(src->data.size >= base_size);
 
     int levels = 0;
     if (mip_levels <= 0) {
@@ -229,8 +229,8 @@ sg_image pk_gen_mipmaps_gpu(pk_mipgen* mipgen, const sg_image_desc* src, int mip
     } else {
         levels = mip_levels;
     }
-    if (levels > SG_MAX_MIPMAPS) {
-        levels = SG_MAX_MIPMAPS;
+    if (levels > PK_MAX_MIPMAPS) {
+        levels = PK_MAX_MIPMAPS;
     }
     pk_assert(levels > 0);
 
@@ -251,15 +251,13 @@ sg_image pk_gen_mipmaps_gpu(pk_mipgen* mipgen, const sg_image_desc* src, int mip
         },
     });
     sg_write_image_unsealed(&(sg_write_image_desc) {
-        .src.data = src->data.mip_levels[0],
+        .src.data = { .ptr = src->data.ptr, .size = base_size },
         .dst.image = img,
     });
     sg_seal_image(img);
 
-    //one view per mip level, created up front so the whole chain fits into a single
-    //compute pass. Level N-1 is bound readwrite as the source, level N writeonly as
-    //the destination.
-    sg_view mip_view[SG_MAX_MIPMAPS] = {0};
+    //one view per mip level
+    sg_view mip_view[PK_MAX_MIPMAPS] = {0};
     for (int mip = 0; mip < levels; mip++) {
         mip_view[mip] = sg_make_view(&(sg_view_desc) {
             .storage_image.image = img,
@@ -267,9 +265,6 @@ sg_image pk_gen_mipmaps_gpu(pk_mipgen* mipgen, const sg_image_desc* src, int mip
         });
     }
 
-    //sokol issues the required memory barriers in sg_apply_bindings(), not at pass
-    //boundaries, so all dispatches can share one pass. Note there is no sg_commit()
-    //in here - that ends the *caller's* frame.
     sg_begin_pass(&(sg_pass) {
         .compute = true,
     });
@@ -298,54 +293,66 @@ sg_image pk_gen_mipmaps_gpu(pk_mipgen* mipgen, const sg_image_desc* src, int mip
 }
 
 sg_image_desc pk_gen_mipmaps_cpu(pk_allocator *allocator, const sg_image_desc *src, int mip_levels) {
+    pk_assert(src);
+    pk_assert(src->pixel_format == _SG_PIXELFORMAT_DEFAULT || src->pixel_format == SG_PIXELFORMAT_RGBA8);
+    pk_assert(src->data.ptr && src->data.size > 0);
+
     int levels = 0;
     if (mip_levels <= 0) {
         levels = cro_GetMipMapLevels(src->width, src->height);
     } else {
         levels = mip_levels;
     }
+    if (levels > PK_MAX_MIPMAPS) {
+        levels = PK_MAX_MIPMAPS;
+    }
+    if (levels < 1) {
+        levels = 1;
+    }
+
+    // Figure out how many levels actually fit
+    size_t mip_offset[PK_MAX_MIPMAPS] = {0};
+    unsigned int mip_width[PK_MAX_MIPMAPS] = {0};
+    unsigned int mip_height[PK_MAX_MIPMAPS] = {0};
+    size_t total_size = 0;
+    int num_levels = 0;
+    unsigned int w = (unsigned int)src->width;
+    unsigned int h = (unsigned int)src->height;
+    for (int i = 0; i < levels; i++) {
+        if (w == 0 || h == 0) {
+            break;
+        }
+        mip_offset[i] = total_size;
+        mip_width[i] = w;
+        mip_height[i] = h;
+        total_size += (size_t)w * h * 4; // 4 bytes per pixel for RGBA8
+        num_levels++;
+        cro_GetMipMapSize(w, h, &w, &h);
+    }
+
     sg_image_desc ret = {0};
     ret.width = src->width;
     ret.height = src->height;
     ret.pixel_format = src->pixel_format;
-    ret.num_mipmaps = levels;
+    ret.num_mipmaps = num_levels;
     ret.usage = src->usage;
 
+    uint8_t* data = (uint8_t*)pk_alloc(allocator, total_size);
+    pk_assert(data);
+
     //copy base mip level from source
-    if (src->data.mip_levels[0].ptr != NULL && src->data.mip_levels[0].size > 0) {
-        size_t base_size = src->data.mip_levels[0].size;
-        void* base_data = pk_alloc(allocator, base_size);
-        pk_assert(base_data);
-        memcpy(base_data, src->data.mip_levels[0].ptr, base_size);
-        ret.data.mip_levels[0].ptr = base_data;
-        ret.data.mip_levels[0].size = base_size;
-    }
+    const size_t base_size = (size_t)mip_width[0] * mip_height[0] * 4;
+    pk_assert(src->data.size >= base_size);
+    memcpy(data, src->data.ptr, base_size);
 
     //generate subsequent mip levels
-    unsigned int current_width = src->width;
-    unsigned int current_height = src->height;
-    const int* current_data = (const int*)ret.data.mip_levels[0].ptr;
-
-    for (int i = 1; i < levels; i++) {
-        unsigned int next_width, next_height;
-        cro_GetMipMapSize(current_width, current_height, &next_width, &next_height);
-
-        if (next_width == 0 || next_height == 0) {
-            break;
-        }
-
-        size_t mip_size = next_width * next_height * 4; // 4 bytes per pixel for RGBA8
-        int* mip_data = (int*)pk_alloc(allocator, mip_size);
-        pk_assert(mip_data);
-
-        cro_GenMipMapAvgI(current_data, current_width, current_height, mip_data);
-        ret.data.mip_levels[i] = (sg_range){ .ptr = mip_data, .size = mip_size };
-
-        current_width = next_width;
-        current_height = next_height;
-        current_data = mip_data;
+    for (int i = 1; i < num_levels; i++) {
+        cro_GenMipMapAvgI(
+            (const int*)(data + mip_offset[i - 1]), mip_width[i - 1], mip_height[i - 1],
+            (int*)(data + mip_offset[i]));
     }
 
+    ret.data = (sg_range){ .ptr = data, .size = total_size };
     return ret;
 }
 
@@ -360,7 +367,7 @@ static sg_image_desc _pk_checker_image_desc(void) {
     sg_image_desc desc = { 0 };
     desc.width = 4;
     desc.height = 4;
-    desc.data.mip_levels[0] = SG_RANGE(_checker_pixels);
+    desc.data = SG_RANGE(_checker_pixels);
     return desc;
 }
 
@@ -395,7 +402,7 @@ void pk_init_rendertarget(pk_rendertarget* rt, const pk_rendertarget_desc* desc)
     for (uint16_t i = 0; i < desc->color_attachment_count; ++i) {
         rt->color_images[i] = sg_make_image(&img_desc);
         rt->pass.attachments.colors[i] = sg_make_view(&(sg_view_desc) {
-            .color_attachment = rt->color_images[i]
+            .color_attachment.image = rt->color_images[i]
         });
     }
 
@@ -405,7 +412,7 @@ void pk_init_rendertarget(pk_rendertarget* rt, const pk_rendertarget_desc* desc)
         img_desc.usage.depth_stencil_attachment = true;
         rt->depth_image = sg_make_image(&img_desc);
         rt->pass.attachments.depth_stencil = sg_make_view(&(sg_view_desc) {
-            .depth_stencil_attachment = rt->depth_image
+            .depth_stencil_attachment.image = rt->depth_image
         });
     } else {
         rt->depth_image.id = SG_INVALID_ID;
@@ -417,8 +424,10 @@ void pk_init_rendertarget(pk_rendertarget* rt, const pk_rendertarget_desc* desc)
 void pk_release_rendertarget(pk_rendertarget* rt) {
     pk_assert(rt);
     for (int i = 0; i < SG_MAX_COLOR_ATTACHMENTS; ++i) {
+        sg_destroy_view(rt->pass.attachments.colors[i]);
         sg_destroy_image(rt->color_images[i]);
     }
+    sg_destroy_view(rt->pass.attachments.depth_stencil);
     sg_destroy_image(rt->depth_image);
 }
 
@@ -486,16 +495,25 @@ void pk_alloc_primitive(pk_primitive* primitive, uint16_t vbuf_count, uint16_t v
 void pk_init_primitive(pk_primitive* primitive, const pk_primitive_desc* desc) {
     pk_assert(primitive && desc);
     pk_release_primitive(primitive);
+
     sg_buffer_desc bufdesc = { 0 };
     bufdesc.usage.vertex_buffer = true;
-    bufdesc.usage.immutable = !desc->is_mutable;
-    bufdesc.data = desc->vertices;
+    if (desc->is_mutable) {
+        bufdesc.usage.write_transient = true;
+        bufdesc.size = desc->vertices.size;
+    } else {
+        bufdesc.data = desc->vertices;
+    }
     primitive->bindings.vertex_buffers[0] = sg_make_buffer(&bufdesc);
 
     if (desc->indices.size != 0) {
-        bufdesc.data = desc->indices;
-        bufdesc.usage.immutable = !desc->is_mutable;
+        bufdesc.usage.vertex_buffer = false;
         bufdesc.usage.index_buffer = true;
+        if (desc->is_mutable) {
+            bufdesc.size = desc->indices.size;
+        } else {
+            bufdesc.data = desc->indices;
+        }
         primitive->bindings.index_buffer = sg_make_buffer(&bufdesc);
     }
 
@@ -604,13 +622,11 @@ bool pk_load_m3d(pk_allocator* allocator, pk_primitive* prim, pk_node* node, m3d
 
     sg_buffer_desc bd = { 0 };
     bd.usage.vertex_buffer = true;
-    bd.usage.immutable = true;
     bd.data = (sg_range){ unique_pnt, vertex_count * sizeof(pk_vertex_pnt) };
     sg_init_buffer(prim->bindings.vertex_buffers[0], &bd);
 
     if (has_skin) {
         bd.usage.vertex_buffer = true;
-        bd.usage.immutable = true;
         bd.data = (sg_range){ unique_skin, vertex_count * sizeof(pk_vertex_skin) };
         sg_init_buffer(prim->bindings.vertex_buffers[1], &bd);
     }
@@ -1560,14 +1576,34 @@ static sg_pixel_format _pk_dds_to_sg_pixelformt(ddsktx_format fmt) {
     }
 }
 
-static sg_image_type _pk_dds_to_sg_image_type(unsigned int flags) {
-    if (flags & DDSKTX_TEXTURE_FLAG_CUBEMAP) {
+static sg_image_type _pk_dds_to_sg_image_type(const ddsktx_texture_info* tc) {
+    if (tc->flags & DDSKTX_TEXTURE_FLAG_CUBEMAP) {
         return SG_IMAGETYPE_CUBE;
     }
-    if(flags & DDSKTX_TEXTURE_FLAG_VOLUME) {
+    if (tc->flags & DDSKTX_TEXTURE_FLAG_VOLUME) {
         return SG_IMAGETYPE_3D;
     }
+    if (tc->num_layers > 1) {
+        return SG_IMAGETYPE_ARRAY;
+    }
     return SG_IMAGETYPE_2D;
+}
+
+static int _pk_dds_num_subs(const ddsktx_texture_info* tc, int mip) {
+    if (tc->flags & DDSKTX_TEXTURE_FLAG_CUBEMAP) {
+        return DDSKTX_CUBE_FACE_COUNT;
+    }
+    if (tc->flags & DDSKTX_TEXTURE_FLAG_VOLUME) {
+        const int depth = tc->depth >> mip;
+        return depth < 1 ? 1 : depth;
+    }
+    return tc->num_layers;
+}
+
+static void _pk_dds_get_sub(const ddsktx_texture_info* tc, ddsktx_sub_data* sub, const sfetch_response_t* response, int idx, int mip) {
+    const bool is_layered = !(tc->flags & (DDSKTX_TEXTURE_FLAG_CUBEMAP | DDSKTX_TEXTURE_FLAG_VOLUME));
+    ddsktx_get_sub(tc, sub, response->buffer.ptr, (int)response->buffer.size,
+        is_layered ? idx : 0, is_layered ? 0 : idx, mip);
 }
 
 static void _pk_log_fetch_error(const sfetch_response_t* response) {
@@ -1604,7 +1640,7 @@ static void _pk_img_fetch_callback(const sfetch_response_t* response) {
                 _pk_try_image_fail(response, data);
                 return;
             }
-            desc.data.mip_levels[0] = (sg_range){result.pix, result.w * result.h * 4};
+            desc.data = (sg_range){result.pix, result.w * result.h * 4};
             desc.width = result.w;
             desc.height = result.h;
             desc.pixel_format = SG_PIXELFORMAT_RGBA8;
@@ -1617,7 +1653,7 @@ static void _pk_img_fetch_callback(const sfetch_response_t* response) {
                 _pk_try_image_fail(response, data);
                 return;
             }
-            desc.data.mip_levels[0] = (sg_range){pix, qoi.width * qoi.height * 4};
+            desc.data = (sg_range){pix, qoi.width * qoi.height * 4};
             desc.width = qoi.width;
             desc.height = qoi.height;
             desc.pixel_format = SG_PIXELFORMAT_RGBA8;
@@ -1629,7 +1665,7 @@ static void _pk_img_fetch_callback(const sfetch_response_t* response) {
                 _pk_try_image_fail(response, data);
                 return;
             }
-            desc.data.mip_levels[0] = (sg_range){pix, width * height * 4};
+            desc.data = (sg_range){pix, width * height * 4};
             desc.width = width;
             desc.height = height;
             desc.pixel_format = SG_PIXELFORMAT_RGBA8;
@@ -1637,22 +1673,37 @@ static void _pk_img_fetch_callback(const sfetch_response_t* response) {
         } else if (ENDS_WITH(response->path, ".dds")) {
             ddsktx_texture_info tc = {0};
             if (ddsktx_parse(&tc, (const void*)response->buffer.ptr, (int)response->buffer.size, NULL)) {
+                desc.type = _pk_dds_to_sg_image_type(&tc);
                 desc.num_mipmaps = tc.num_mips;
-                desc.num_slices = tc.num_layers;
+                desc.num_slices = _pk_dds_num_subs(&tc, 0);
                 desc.pixel_format = _pk_dds_to_sg_pixelformt(tc.format);
                 desc.width = tc.width;
                 desc.height = tc.height;
-                desc.type = _pk_dds_to_sg_image_type(tc.flags);
 
+                //sokol_gfx wants every mip level (and every slice/face within a level)
+                //packed into one continuous block, so measure first, then copy
+                size_t total_size = 0;
                 for (int mip = 0; mip < tc.num_mips; mip++) {
-                    ddsktx_sub_data sub_data;
-                    ddsktx_get_sub(&tc, &sub_data, (const void*)response->buffer.ptr, (int)response->buffer.size, 0, 0, mip);
-                    pk_allocator allocator = pk_default_allocator();
-                    void* ptr = pk_alloc(&allocator, sub_data.size_bytes);
-                    assert(ptr);
-                    memcpy(ptr, sub_data.buff, sub_data.size_bytes);
-                    desc.data.mip_levels[mip] = (sg_range){ptr, sub_data.size_bytes};
+                    for (int sub = 0; sub < _pk_dds_num_subs(&tc, mip); sub++) {
+                        ddsktx_sub_data sub_data;
+                        _pk_dds_get_sub(&tc, &sub_data, response, sub, mip);
+                        total_size += (size_t)sub_data.size_bytes;
+                    }
                 }
+
+                pk_allocator allocator = pk_default_allocator();
+                uint8_t* ptr = pk_alloc(&allocator, total_size);
+                pk_assert(ptr);
+                size_t offset = 0;
+                for (int mip = 0; mip < tc.num_mips; mip++) {
+                    for (int sub = 0; sub < _pk_dds_num_subs(&tc, mip); sub++) {
+                        ddsktx_sub_data sub_data;
+                        _pk_dds_get_sub(&tc, &sub_data, response, sub, mip);
+                        memcpy(ptr + offset, sub_data.buff, (size_t)sub_data.size_bytes);
+                        offset += (size_t)sub_data.size_bytes;
+                    }
+                }
+                desc.data = (sg_range){ ptr, total_size };
                 data.loaded_cb(&desc, data.udata);
             } else {
                 pk_printf("Failed to parse DDS image: %s\n", response->path);
@@ -1671,11 +1722,11 @@ static void _pk_img_fetch_callback(const sfetch_response_t* response) {
 }
 
 void pk_release_image_desc(pk_allocator* allocator, sg_image_desc *desc) {
-    for (int i = 0; i < desc->num_mipmaps; i++) {
-        if (desc->data.mip_levels[i].ptr) {
-            pk_free(allocator, (void*)desc->data.mip_levels[i].ptr);
-        }
+    pk_assert(desc);
+    if (desc->data.ptr && desc->data.ptr != (const void*)_checker_pixels) {
+        pk_free(allocator, (void*)desc->data.ptr);
     }
+    desc->data = (sg_range){0};
 }
 
 sfetch_handle_t pk_load_image_data(const pk_image_request* req) {

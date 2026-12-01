@@ -21,9 +21,9 @@
     SOKOL_API_DECL      - same as SOKOL_AUDIO_API_DECL
     SOKOL_API_IMPL      - public function implementation prefix (default: -)
 
-    SAUDIO_RING_MAX_SLOTS           - max number of slots in the push-audio ring buffer (default 1024)
-    SAUDIO_OSX_USE_SYSTEM_HEADERS   - define this to force inclusion of system headers on
-                                      macOS instead of using embedded CoreAudio declarations
+    SAUDIO_RING_MAX_SLOTS - max number of slots in the push-audio ring buffer (default 1024)
+    SAUDIO_USE_ALSA     - force the ALSA backend on Linux
+                          (otherwise the PulseAudio backend is used)
 
     If sokol_audio.h is compiled as a DLL, define the following before
     including the declaration or implementation:
@@ -37,11 +37,13 @@
 
     - on macOS: AudioToolbox
     - on iOS: AudioToolbox, AVFoundation
-    - on FreeBSD: asound
-    - on Linux: asound
+    - on Linux/FreeBSD with ALSA: asound
+    - on Linux/FreeBSD with PulseAudio: pulse-simple, pulse
     - on Android: aaudio
     - on Windows with MSVC or Clang toolchain: no action needed, libs are defined in-source via pragma-comment-lib
     - on Windows with MINGW/MSYS2 gcc: compile with '-mwin32' and link with -lole32
+    - on Vita: SceAudio
+    - on 3DS: NDSP (libctru)
 
     FEATURE OVERVIEW
     ================
@@ -49,12 +51,13 @@
     Sokol Audio feeds into platform-specific audio backends:
 
     - Windows: WASAPI
-    - Linux: ALSA
-    - FreeBSD: ALSA
+    - Linux/FreeBSD: PulseAudio (default) or ALSA
     - macOS: CoreAudio
     - iOS: CoreAudio+AVAudioSession
     - emscripten: WebAudio with ScriptProcessorNode
     - Android: AAudio
+    - Vita: SceAudio
+    - 3DS: NDSP (libctru)
 
     Sokol Audio will not do any buffer mixing or volume control, if you have
     multiple independent input streams of sample data you need to perform the
@@ -356,6 +359,14 @@
 
     For thread synchronisation a Win32 critical section is used.
 
+    By default, the WASAPI backend calls CoInitializeEx(0, COINIT_MULTITHREADED)
+    in saudio_setup() and CoUninitialize() in saudio_shutdown(). This can be
+    disabled with the setup option `saudio_desc.win32.skip_coinitialize`. In that
+    case the library user must make sure to initialize COM before calling
+    saudio_setup() (FWIW though, at least on Win11 it looks like CoInitializeEx
+    isn't needed at all for sokol_audio.h, take that info with a huge grain of salt
+    though).
+
     WASAPI may use a different size for its own streaming buffer then requested,
     so the base latency may be slightly bigger. The current backend implementation
     converts the incoming floating point sample values to signed 16-bit
@@ -365,19 +376,71 @@
     so you shouldn't need to add additional linker libs in the build process
     (otherwise this is a bug which should be fixed in sokol_audio.h).
 
+    THE PULSEAUDIO BACKEND
+    ======================
+    The PulseAudio backend is automatically selected when compiling
+    on Linux or FreeBSD.
+
+    You need to link with the 'pulse-simple' and 'pulse' libraries,
+    and the header <pulse/simple.h> must be present (on Ubuntu, those
+    are installed via the libpulse-dev package).
+
     THE ALSA BACKEND
     ================
-    The ALSA backend is automatically selected when compiling on Linux
-    ('linux' is defined).
+    NOTE: the ALSA backend is deprecated.
+
+    To build the ALSA backend on Linux/FreeBSD, define SAUDIO_USE_ALSA before
+    including the sokol_audio.h implementation.
+
+    You need to link with the 'asound' library, and the <alsa/asoundlib.h>
+    header must be present (on Ubuntu, those are installed via the
+    `libasound2-dev` package).
+
+    THE VITA BACKEND
+    ================
+    The VITA backend is automatically selected when compiling with vitasdk
+    ('PSP2_SDK_VERSION' is defined).
 
     For thread synchronisation, the pthread_mutex_* functions are used.
 
-    Samples are directly forwarded to ALSA in 32-bit float format, no
-    further conversion is taking place.
+    Samples are converted from float to short (uint16_t) to maintain
+    all the same interface/api as other platforms.
 
-    You need to link with the 'asound' library, and the <alsa/asoundlib.h>
-    header must be present (usually both are installed with some sort
-    of ALSA development package).
+    You may use any supported sample rate you wish, but all audio MUST
+    match the same sample rate you choose.
+
+    This uses the "BGM" port to allow selecting the sample rate ("Main"
+    port is restricted to 48000 only).
+
+    You need to link with the 'SceAudio' library, and the <psp2/audioout.h>
+    header must be present (usually both are installed with the vitasdk).
+
+    THE 3DS BACKEND
+    ================
+    The 3DS backend is automatically selected when compiling with libctru
+    ('__3DS__' is defined).
+
+    Running a separate thread on the older 3ds is not a good idea and I
+    was not able to get it working without slowing down the main thread
+    too much (it has a single core available with cooperative threads).
+
+    The NDSP seems to work better by using its ndspSetCallback method.
+
+    You may use any supported sample rate you wish, but all audio MUST
+    match the same sample rate you choose or it will sound slowed down
+    or sped up.
+
+    The queue size and other NDSP specific parameters can be chosen by
+    the provided 'saudio_n3ds_desc' type. Defaults will be used if
+    nothing is provided.
+
+    There is a known issue of a noticeable delay when starting a new
+    sound on emulators. I was not able to improve this to my liking
+    and ~300ms can be expected. This can be improved by using a lower
+    buffer size than the 2048 default but I would not suggest under
+    1536. It may crash under 1408, and they must be in multiples of 128.
+    Note: I was NOT able to reproduce this issue on a real device and
+    the audio worked perfectly.
 
 
     MEMORY ALLOCATION OVERRIDE
@@ -519,6 +582,10 @@ extern "C" {
     _SAUDIO_LOGITEM_XMACRO(ALSA_SND_PCM_HW_PARAMS_SET_RATE_NEAR_FAILED, "snd_pcm_hw_params_set_rate_near() failed") \
     _SAUDIO_LOGITEM_XMACRO(ALSA_SND_PCM_HW_PARAMS_FAILED, "snd_pcm_hw_params() failed") \
     _SAUDIO_LOGITEM_XMACRO(ALSA_PTHREAD_CREATE_FAILED, "pthread_create() failed") \
+    _SAUDIO_LOGITEM_XMACRO(PULSEAUDIO_INVALID_SAMPLE_SPEC, "requested sample rate or channel count not supported") \
+    _SAUDIO_LOGITEM_XMACRO(PULSEAUDIO_SIMPLE_NEW_FAILED, "pa_simple_new() failed") \
+    _SAUDIO_LOGITEM_XMACRO(PULSEAUDIO_SIMPLE_WRITE_FAILED, "pa_simple_write() failed (connection to server lost)") \
+    _SAUDIO_LOGITEM_XMACRO(PULSEAUDIO_PTHREAD_CREATE_FAILED, "pthread_create() failed") \
     _SAUDIO_LOGITEM_XMACRO(WASAPI_CREATE_EVENT_FAILED, "CreateEvent() failed") \
     _SAUDIO_LOGITEM_XMACRO(WASAPI_CREATE_DEVICE_ENUMERATOR_FAILED, "CoCreateInstance() for IMMDeviceEnumerator failed") \
     _SAUDIO_LOGITEM_XMACRO(WASAPI_GET_DEFAULT_AUDIO_ENDPOINT_FAILED, "IMMDeviceEnumerator.GetDefaultAudioEndpoint() failed") \
@@ -537,6 +604,9 @@ extern "C" {
     _SAUDIO_LOGITEM_XMACRO(COREAUDIO_ALLOCATE_BUFFER_FAILED, "AudioQueueAllocateBuffer() failed") \
     _SAUDIO_LOGITEM_XMACRO(COREAUDIO_START_FAILED, "AudioQueueStart() failed") \
     _SAUDIO_LOGITEM_XMACRO(BACKEND_BUFFER_SIZE_ISNT_MULTIPLE_OF_PACKET_SIZE, "backend buffer size isn't multiple of packet size") \
+    _SAUDIO_LOGITEM_XMACRO(VITA_SCEAUDIO_OPEN_FAILED, "sceAudioOutOpenPort() failed") \
+    _SAUDIO_LOGITEM_XMACRO(VITA_PTHREAD_CREATE_FAILED, "pthread_create() failed") \
+    _SAUDIO_LOGITEM_XMACRO(N3DS_NDSP_OPEN_FAILED, "ndspInit() failed") \
 
 #define _SAUDIO_LOGITEM_XMACRO(item,msg) SAUDIO_LOGITEM_##item,
 typedef enum saudio_log_item {
@@ -576,6 +646,35 @@ typedef struct saudio_allocator {
     void* user_data;
 } saudio_allocator;
 
+typedef enum saudio_n3ds_ndspinterptype {
+    SAUDIO_N3DS_DSP_INTERP_POLYPHASE = 0,
+    SAUDIO_N3DS_DSP_INTERP_LINEAR    = 1,
+    SAUDIO_N3DS_DSP_INTERP_NONE      = 2,
+} saudio_n3ds_ndspinterptype;
+
+typedef struct saudio_n3ds_desc {
+    /* the 3DS requires multiple queues that it alternates between. */
+    /* a single buffer will "work" but is choppy due to a slight    */
+    /* delay when it changes queues.                                */
+    int queue_count; /* default value = 2 */
+
+    /* NDSP_INTERP_POLYPHASE = 0 (high quality, slower) */
+    /* NDSP_INTERP_LINEAR    = 1 (med quality, medium)  */
+    /* NDSP_INTERP_NONE      = 2 (low quality, fast)    */
+    saudio_n3ds_ndspinterptype interpolation_type; /* default value = 0 */
+
+    /* 3DS supports different audio channels. they can be used */
+    /* in a variety of ways as independent streams etc.        */
+    /* this implementation in sokol does NOT allow multiple    */
+    /* due to calling the global ndspInit/ndspExit functions.  */
+    /* valid range 0-23                                        */
+    int channel_id; /* default value = 0 */
+} saudio_n3ds_desc;
+
+typedef struct saudio_win32_desc {
+    bool skip_coinitialize; // when true sokol-audio will not call CoInitializeEx/CoUninitialze
+} saudio_win32_desc;
+
 typedef struct saudio_desc {
     int sample_rate;        // requested sample rate
     int num_channels;       // number of channels, default: 1 (mono)
@@ -585,6 +684,8 @@ typedef struct saudio_desc {
     void (*stream_cb)(float* buffer, int num_frames, int num_channels);  // optional streaming callback (no user data)
     void (*stream_userdata_cb)(float* buffer, int num_frames, int num_channels, void* user_data); //... and with user data
     void* user_data;        // optional user data argument for stream_userdata_cb
+    saudio_win32_desc win32;        // optional config options for windows
+    saudio_n3ds_desc n3ds;          // optional data for use on n3ds
     saudio_allocator allocator;     // optional allocation override functions
     saudio_logger logger;           // optional logging function (default: NO LOGGING!)
 } saudio_desc;
@@ -621,12 +722,6 @@ inline void saudio_setup(const saudio_desc& desc) { return saudio_setup(&desc); 
 #endif
 #endif // SOKOL_AUDIO_INCLUDED
 
-// ██ ███    ███ ██████  ██      ███████ ███    ███ ███████ ███    ██ ████████  █████  ████████ ██  ██████  ███    ██
-// ██ ████  ████ ██   ██ ██      ██      ████  ████ ██      ████   ██    ██    ██   ██    ██    ██ ██    ██ ████   ██
-// ██ ██ ████ ██ ██████  ██      █████   ██ ████ ██ █████   ██ ██  ██    ██    ███████    ██    ██ ██    ██ ██ ██  ██
-// ██ ██  ██  ██ ██      ██      ██      ██  ██  ██ ██      ██  ██ ██    ██    ██   ██    ██    ██ ██    ██ ██  ██ ██
-// ██ ██      ██ ██      ███████ ███████ ██      ██ ███████ ██   ████    ██    ██   ██    ██    ██  ██████  ██   ████
-//
 // >>implementation
 #ifdef SOKOL_AUDIO_IMPL
 #define SOKOL_AUDIO_IMPL_INCLUDED (1)
@@ -687,6 +782,17 @@ inline void saudio_setup(const saudio_desc& desc) { return saudio_setup(&desc); 
     #define _SAUDIO_ANDROID (1)
 #elif defined(__linux__) || defined(__unix__)
     #define _SAUDIO_LINUX (1)
+    #if defined(SAUDIO_USE_ALSA)
+        #define _SAUDIO_ALSA (1)
+    #else
+        #define _SAUDIO_PULSEAUDIO (1)
+    #endif
+#elif defined(PSP2_SDK_VERSION)
+    #define _SAUDIO_VITA (1)
+    #include <psp2/audioout.h>
+#elif defined(__3DS__)
+    #define _SAUDIO_N3DS (1)
+    #include <3ds.h>
 #else
 #error "sokol_audio.h: Unknown platform"
 #endif
@@ -695,6 +801,10 @@ inline void saudio_setup(const saudio_desc& desc) { return saudio_setup(&desc); 
 #if defined(SOKOL_DUMMY_BACKEND)
     #define _SAUDIO_NOTHREADS (1)
 #elif defined(_SAUDIO_WINDOWS)
+    #if defined(__GNUC__)
+        #pragma GCC diagnostic push
+        #pragma GCC diagnostic ignored "-Wunknown-pragmas"
+    #endif
     #define _SAUDIO_WINTHREADS (1)
     #ifndef WIN32_LEAN_AND_MEAN
     #define WIN32_LEAN_AND_MEAN
@@ -740,14 +850,13 @@ inline void saudio_setup(const saudio_desc& desc) { return saudio_setup(&desc); 
         #pragma warning(push)
         #pragma warning(disable:4505)   /* unreferenced local function has been removed */
     #endif
+    #if defined(__GNUC__)
+        #pragma GCC diagnostic pop
+    #endif
 #elif defined(_SAUDIO_APPLE)
     #define _SAUDIO_PTHREADS (1)
     #include <pthread.h>
     #if defined(_SAUDIO_IOS)
-        // always use system headers on iOS (for now at least)
-        #if !defined(SAUDIO_OSX_USE_SYSTEM_HEADERS)
-            #define SAUDIO_OSX_USE_SYSTEM_HEADERS (1)
-        #endif
         #if !defined(__cplusplus)
             #if __has_feature(objc_arc) && !__has_feature(objc_arc_fields)
                 #error "sokol_audio.h on iOS requires __has_feature(objc_arc_field) if ARC is enabled (use a more recent compiler version)"
@@ -756,25 +865,32 @@ inline void saudio_setup(const saudio_desc& desc) { return saudio_setup(&desc); 
         #include <AudioToolbox/AudioToolbox.h>
         #include <AVFoundation/AVFoundation.h>
     #else
-        #if defined(SAUDIO_OSX_USE_SYSTEM_HEADERS)
-            #include <AudioToolbox/AudioToolbox.h>
-        #endif
+        #include <AudioToolbox/AudioToolbox.h>
     #endif
 #elif defined(_SAUDIO_ANDROID)
     #define _SAUDIO_PTHREADS (1)
     #include <pthread.h>
     #include "aaudio/AAudio.h"
 #elif defined(_SAUDIO_LINUX)
-    #if !defined(__FreeBSD__)
-        #include <alloca.h>
-    #endif
     #define _SAUDIO_PTHREADS (1)
     #include <pthread.h>
-    #define ALSA_PCM_NEW_HW_PARAMS_API
-    #include <alsa/asoundlib.h>
+    #if defined(_SAUDIO_PULSEAUDIO)
+        #include <pulse/simple.h>
+    #else
+        #if !defined(__FreeBSD__)
+            #include <alloca.h>
+        #endif
+        #define ALSA_PCM_NEW_HW_PARAMS_API
+        #include <alsa/asoundlib.h>
+    #endif
 #elif defined(__EMSCRIPTEN__)
     #define _SAUDIO_NOTHREADS (1)
     #include <emscripten/emscripten.h>
+#elif defined(_SAUDIO_VITA)
+    #define _SAUDIO_PTHREADS (1)
+    #include <pthread.h>
+#elif defined(_SAUDIO_N3DS)
+    #define _SAUDIO_NOTHREADS (1)
 #endif
 
 #define _saudio_def(val, def) (((val) == 0) ? (def) : (val))
@@ -789,12 +905,6 @@ inline void saudio_setup(const saudio_desc& desc) { return saudio_setup(&desc); 
 #define SAUDIO_RING_MAX_SLOTS (1024)
 #endif
 
-// ███████ ████████ ██████  ██    ██  ██████ ████████ ███████
-// ██         ██    ██   ██ ██    ██ ██         ██    ██
-// ███████    ██    ██████  ██    ██ ██         ██    ███████
-//      ██    ██    ██   ██ ██    ██ ██         ██         ██
-// ███████    ██    ██   ██  ██████   ██████    ██    ███████
-//
 // >>structs
 #if defined(_SAUDIO_PTHREADS)
 
@@ -824,111 +934,25 @@ typedef struct {
 
 #elif defined(_SAUDIO_APPLE)
 
-#if defined(SAUDIO_OSX_USE_SYSTEM_HEADERS)
-
-typedef AudioQueueRef _saudio_AudioQueueRef;
-typedef AudioQueueBufferRef _saudio_AudioQueueBufferRef;
-typedef AudioStreamBasicDescription _saudio_AudioStreamBasicDescription;
-typedef OSStatus _saudio_OSStatus;
-
-#define _saudio_kAudioFormatLinearPCM (kAudioFormatLinearPCM)
-#define _saudio_kLinearPCMFormatFlagIsFloat (kLinearPCMFormatFlagIsFloat)
-#define _saudio_kAudioFormatFlagIsPacked (kAudioFormatFlagIsPacked)
-
-#else
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-// embedded AudioToolbox declarations
-typedef uint32_t _saudio_AudioFormatID;
-typedef uint32_t _saudio_AudioFormatFlags;
-typedef int32_t _saudio_OSStatus;
-typedef uint32_t _saudio_SMPTETimeType;
-typedef uint32_t _saudio_SMPTETimeFlags;
-typedef uint32_t _saudio_AudioTimeStampFlags;
-typedef void* _saudio_CFRunLoopRef;
-typedef void* _saudio_CFStringRef;
-typedef void* _saudio_AudioQueueRef;
-
-#define _saudio_kAudioFormatLinearPCM ('lpcm')
-#define _saudio_kLinearPCMFormatFlagIsFloat (1U << 0)
-#define _saudio_kAudioFormatFlagIsPacked (1U << 3)
-
-typedef struct _saudio_AudioStreamBasicDescription {
-    double mSampleRate;
-    _saudio_AudioFormatID mFormatID;
-    _saudio_AudioFormatFlags mFormatFlags;
-    uint32_t mBytesPerPacket;
-    uint32_t mFramesPerPacket;
-    uint32_t mBytesPerFrame;
-    uint32_t mChannelsPerFrame;
-    uint32_t mBitsPerChannel;
-    uint32_t mReserved;
-} _saudio_AudioStreamBasicDescription;
-
-typedef struct _saudio_AudioStreamPacketDescription {
-    int64_t mStartOffset;
-    uint32_t mVariableFramesInPacket;
-    uint32_t mDataByteSize;
-} _saudio_AudioStreamPacketDescription;
-
-typedef struct _saudio_SMPTETime {
-    int16_t mSubframes;
-    int16_t mSubframeDivisor;
-    uint32_t mCounter;
-    _saudio_SMPTETimeType mType;
-    _saudio_SMPTETimeFlags mFlags;
-    int16_t mHours;
-    int16_t mMinutes;
-    int16_t mSeconds;
-    int16_t mFrames;
-} _saudio_SMPTETime;
-
-typedef struct _saudio_AudioTimeStamp {
-    double mSampleTime;
-    uint64_t mHostTime;
-    double mRateScalar;
-    uint64_t mWordClockTime;
-    _saudio_SMPTETime mSMPTETime;
-    _saudio_AudioTimeStampFlags mFlags;
-    uint32_t mReserved;
-} _saudio_AudioTimeStamp;
-
-typedef struct _saudio_AudioQueueBuffer {
-    const uint32_t mAudioDataBytesCapacity;
-    void* const mAudioData;
-    uint32_t mAudioDataByteSize;
-    void * mUserData;
-    const uint32_t mPacketDescriptionCapacity;
-    _saudio_AudioStreamPacketDescription* const mPacketDescriptions;
-    uint32_t mPacketDescriptionCount;
-} _saudio_AudioQueueBuffer;
-typedef _saudio_AudioQueueBuffer* _saudio_AudioQueueBufferRef;
-
-typedef void (*_saudio_AudioQueueOutputCallback)(void* user_data, _saudio_AudioQueueRef inAQ, _saudio_AudioQueueBufferRef inBuffer);
-
-extern _saudio_OSStatus AudioQueueNewOutput(const _saudio_AudioStreamBasicDescription* inFormat, _saudio_AudioQueueOutputCallback inCallbackProc, void* inUserData, _saudio_CFRunLoopRef inCallbackRunLoop, _saudio_CFStringRef inCallbackRunLoopMode, uint32_t inFlags, _saudio_AudioQueueRef* outAQ);
-extern _saudio_OSStatus AudioQueueDispose(_saudio_AudioQueueRef inAQ, bool inImmediate);
-extern _saudio_OSStatus AudioQueueAllocateBuffer(_saudio_AudioQueueRef inAQ, uint32_t inBufferByteSize, _saudio_AudioQueueBufferRef* outBuffer);
-extern _saudio_OSStatus AudioQueueEnqueueBuffer(_saudio_AudioQueueRef inAQ, _saudio_AudioQueueBufferRef inBuffer, uint32_t inNumPacketDescs, const _saudio_AudioStreamPacketDescription* inPacketDescs);
-extern _saudio_OSStatus AudioQueueStart(_saudio_AudioQueueRef inAQ, const _saudio_AudioTimeStamp * inStartTime);
-extern _saudio_OSStatus AudioQueueStop(_saudio_AudioQueueRef inAQ, bool inImmediate);
-
-#ifdef __cplusplus
-} // extern "C"
-#endif
-
-#endif // SAUDIO_OSX_USE_SYSTEM_HEADERS
-
 typedef struct {
-    _saudio_AudioQueueRef ca_audio_queue;
+    AudioQueueRef ca_audio_queue;
     #if defined(_SAUDIO_IOS)
     id ca_interruption_handler;
     #endif
 } _saudio_apple_backend_t;
 
-#elif defined(_SAUDIO_LINUX)
+#elif defined(_SAUDIO_PULSEAUDIO)
+
+typedef struct {
+    pa_simple* device;
+    float* buffer;
+    int buffer_byte_size;
+    int buffer_frames;
+    pthread_t thread;
+    bool thread_stop;
+} _saudio_pulseaudio_backend_t;
+
+#elif defined(_SAUDIO_ALSA)
 
 typedef struct {
     snd_pcm_t* device;
@@ -975,6 +999,30 @@ typedef struct {
     uint8_t* buffer;
 } _saudio_web_backend_t;
 
+#elif defined(_SAUDIO_VITA)
+
+typedef struct {
+    int device;
+    float* buffer;
+    int16_t* buffer_vita;
+    int buffer_byte_size;
+    int buffer_frames;
+    pthread_t thread;
+    bool thread_stop;
+} _saudio_vita_backend_t;
+
+#elif defined(_SAUDIO_N3DS)
+
+typedef struct {
+    saudio_n3ds_desc n3ds_desc; /* n3ds specific data */
+    float* buffer;              /* used by sokol as floats */
+    int16_t* buffer_n3ds;       /* sokol buffer converted to int16 */
+    ndspWaveBuf* queue_n3ds;    /* device queues on 3DS */
+    int samples_per_buffer;     /* frames * channel count */
+    int buffer_byte_size;
+    bool thread_stop;
+} _saudio_n3ds_backend_t;
+
 #else
 #error "unknown platform"
 #endif
@@ -989,8 +1037,14 @@ typedef _saudio_web_backend_t _saudio_backend_t;
 typedef _saudio_wasapi_backend_t _saudio_backend_t;
 #elif defined(_SAUDIO_ANDROID)
 typedef _saudio_aaudio_backend_t _saudio_backend_t;
-#elif defined(_SAUDIO_LINUX)
+#elif defined(_SAUDIO_PULSEAUDIO)
+typedef _saudio_pulseaudio_backend_t _saudio_backend_t;
+#elif defined(_SAUDIO_ALSA)
 typedef _saudio_alsa_backend_t _saudio_backend_t;
+#elif defined(_SAUDIO_VITA)
+typedef _saudio_vita_backend_t _saudio_backend_t;
+#elif defined(_SAUDIO_N3DS)
+typedef _saudio_n3ds_backend_t _saudio_backend_t;
 #endif
 
 /* a ringbuffer structure */
@@ -1047,12 +1101,6 @@ _SOKOL_PRIVATE void _saudio_stream_callback(float* buffer, int num_frames, int n
     }
 }
 
-// ██       ██████   ██████   ██████  ██ ███    ██  ██████
-// ██      ██    ██ ██       ██       ██ ████   ██ ██
-// ██      ██    ██ ██   ███ ██   ███ ██ ██ ██  ██ ██   ███
-// ██      ██    ██ ██    ██ ██    ██ ██ ██  ██ ██ ██    ██
-// ███████  ██████   ██████   ██████  ██ ██   ████  ██████
-//
 // >>logging
 #if defined(SOKOL_DEBUG)
 #define _SAUDIO_LOGITEM_XMACRO(item,msg) #item ": " msg,
@@ -1086,12 +1134,6 @@ static void _saudio_log(saudio_log_item log_item, uint32_t log_level, uint32_t l
     }
 }
 
-// ███    ███ ███████ ███    ███  ██████  ██████  ██    ██
-// ████  ████ ██      ████  ████ ██    ██ ██   ██  ██  ██
-// ██ ████ ██ █████   ██ ████ ██ ██    ██ ██████    ████
-// ██  ██  ██ ██      ██  ██  ██ ██    ██ ██   ██    ██
-// ██      ██ ███████ ██      ██  ██████  ██   ██    ██
-//
 // >>memory
 _SOKOL_PRIVATE void _saudio_clear(void* ptr, size_t size) {
     SOKOL_ASSERT(ptr && (size > 0));
@@ -1126,12 +1168,6 @@ _SOKOL_PRIVATE void _saudio_free(void* ptr) {
     }
 }
 
-// ███    ███ ██    ██ ████████ ███████ ██   ██
-// ████  ████ ██    ██    ██    ██       ██ ██
-// ██ ████ ██ ██    ██    ██    █████     ███
-// ██  ██  ██ ██    ██    ██    ██       ██ ██
-// ██      ██  ██████     ██    ███████ ██   ██
-//
 // >>mutex
 #if defined(_SAUDIO_NOTHREADS)
 
@@ -1177,16 +1213,30 @@ _SOKOL_PRIVATE void _saudio_mutex_lock(_saudio_mutex_t* m) {
 _SOKOL_PRIVATE void _saudio_mutex_unlock(_saudio_mutex_t* m) {
     LeaveCriticalSection(&m->critsec);
 }
+#elif defined(_SAUDIO_VITA)
+
+_SOKOL_PRIVATE void _saudio_mutex_init(_saudio_mutex_t* m) {
+    pthread_mutexattr_t attr;
+    pthread_mutexattr_init(&attr);
+    pthread_mutex_init(&m->mutex, &attr);
+}
+
+_SOKOL_PRIVATE void _saudio_mutex_destroy(_saudio_mutex_t* m) {
+    pthread_mutex_destroy(&m->mutex);
+}
+
+_SOKOL_PRIVATE void _saudio_mutex_lock(_saudio_mutex_t* m) {
+    pthread_mutex_lock(&m->mutex);
+}
+
+_SOKOL_PRIVATE void _saudio_mutex_unlock(_saudio_mutex_t* m) {
+    pthread_mutex_unlock(&m->mutex);
+}
+
 #else
 #error "sokol_audio.h: unknown platform!"
 #endif
 
-// ██████  ██ ███    ██  ██████  ██████  ██    ██ ███████ ███████ ███████ ██████
-// ██   ██ ██ ████   ██ ██       ██   ██ ██    ██ ██      ██      ██      ██   ██
-// ██████  ██ ██ ██  ██ ██   ███ ██████  ██    ██ █████   █████   █████   ██████
-// ██   ██ ██ ██  ██ ██ ██    ██ ██   ██ ██    ██ ██      ██      ██      ██   ██
-// ██   ██ ██ ██   ████  ██████  ██████   ██████  ██      ██      ███████ ██   ██
-//
 // >>ringbuffer
 _SOKOL_PRIVATE int _saudio_ring_idx(_saudio_ring_t* ring, int i) {
     return (i % ring->num);
@@ -1233,12 +1283,6 @@ _SOKOL_PRIVATE int _saudio_ring_dequeue(_saudio_ring_t* ring) {
     return val;
 }
 
-// ███████ ██ ███████  ██████
-// ██      ██ ██      ██    ██
-// █████   ██ █████   ██    ██
-// ██      ██ ██      ██    ██
-// ██      ██ ██       ██████
-//
 // >>fifo
 _SOKOL_PRIVATE void _saudio_fifo_init_mutex(_saudio_fifo_t* fifo) {
     /* this must be called before initializing both the backend and the fifo itself! */
@@ -1369,12 +1413,6 @@ _SOKOL_PRIVATE int _saudio_fifo_read(_saudio_fifo_t* fifo, uint8_t* ptr, int num
     return num_bytes_copied;
 }
 
-// ██████  ██    ██ ███    ███ ███    ███ ██    ██
-// ██   ██ ██    ██ ████  ████ ████  ████  ██  ██
-// ██   ██ ██    ██ ██ ████ ██ ██ ████ ██   ████
-// ██   ██ ██    ██ ██  ██  ██ ██  ██  ██    ██
-// ██████   ██████  ██      ██ ██      ██    ██
-//
 // >>dummy
 #if defined(SOKOL_DUMMY_BACKEND)
 _SOKOL_PRIVATE bool _saudio_dummy_backend_init(void) {
@@ -1383,14 +1421,96 @@ _SOKOL_PRIVATE bool _saudio_dummy_backend_init(void) {
 }
 _SOKOL_PRIVATE void _saudio_dummy_backend_shutdown(void) { }
 
-//  █████  ██      ███████  █████
-// ██   ██ ██      ██      ██   ██
-// ███████ ██      ███████ ███████
-// ██   ██ ██           ██ ██   ██
-// ██   ██ ███████ ███████ ██   ██
-//
+// >>pulseaudio
+#elif defined(_SAUDIO_PULSEAUDIO)
+
+// pulseaudio streaming callback running in thread
+_SOKOL_PRIVATE void* _saudio_pulseaudio_cb(void* param) {
+    _SOKOL_UNUSED(param);
+    float* buf_ptr = _saudio.backend.buffer;
+    const int buf_size = _saudio.backend.buffer_byte_size;
+    while (!_saudio.backend.thread_stop) {
+        // fill streaming buffer with new data
+        if (_saudio_has_callback()) {
+            _saudio_stream_callback(buf_ptr, _saudio.backend.buffer_frames, _saudio.num_channels);
+        } else {
+            if (0 == _saudio_fifo_read(&_saudio.fifo, (uint8_t*)buf_ptr, buf_size)) {
+                // not enough read data available, fill the entire buffer with silence
+                _saudio_clear(buf_ptr, (size_t)buf_size);
+            }
+        }
+        // pa_simple_write blocks until the server has space for the data,
+        // underruns are handled by the server and an error means that the
+        // connection to the server is lost
+        int res = pa_simple_write(_saudio.backend.device, buf_ptr, (size_t)buf_size, 0);
+        if (res < 0) {
+            _SAUDIO_ERROR(PULSEAUDIO_SIMPLE_WRITE_FAILED);
+            break;
+        }
+    }
+    return 0;
+}
+
+_SOKOL_PRIVATE bool _saudio_pulseaudio_backend_init(void) {
+    if ((_saudio.num_channels < 1) || (_saudio.num_channels > (int)PA_CHANNELS_MAX)) {
+        _SAUDIO_ERROR(PULSEAUDIO_INVALID_SAMPLE_SPEC);
+        return false;
+    }
+    pa_sample_spec spec;
+    _saudio_clear(&spec, sizeof(spec));
+    spec.format = PA_SAMPLE_FLOAT32NE;
+    spec.rate = (uint32_t)_saudio.sample_rate;
+    spec.channels = (uint8_t)_saudio.num_channels;
+    if (!pa_sample_spec_valid(&spec)) {
+        _SAUDIO_ERROR(PULSEAUDIO_INVALID_SAMPLE_SPEC);
+        return false;
+    }
+    _saudio.bytes_per_frame = _saudio.num_channels * (int)sizeof(float);
+
+    // tlength is the target latency in bytes, use the server defaults for the rest
+    pa_buffer_attr attr;
+    _saudio_clear(&attr, sizeof(attr));
+    attr.maxlength = (uint32_t)-1;
+    attr.tlength = (uint32_t)(_saudio.buffer_frames * _saudio.bytes_per_frame);
+    attr.prebuf = (uint32_t)-1;
+    attr.minreq = (uint32_t)-1;
+    attr.fragsize = (uint32_t)-1;
+
+    _saudio.backend.device = pa_simple_new(0, "sokol-audio", PA_STREAM_PLAYBACK, 0, "playback", &spec, 0, &attr, 0);
+    if (0 == _saudio.backend.device) {
+        _SAUDIO_ERROR(PULSEAUDIO_SIMPLE_NEW_FAILED);
+        return false;
+    }
+
+    _saudio.backend.buffer_byte_size = _saudio.buffer_frames * _saudio.bytes_per_frame;
+    _saudio.backend.buffer_frames = _saudio.buffer_frames;
+    _saudio.backend.buffer = (float*)_saudio_malloc_clear((size_t)_saudio.backend.buffer_byte_size);
+
+    if (0 != pthread_create(&_saudio.backend.thread, 0, _saudio_pulseaudio_cb, 0)) {
+        _SAUDIO_ERROR(PULSEAUDIO_PTHREAD_CREATE_FAILED);
+        _saudio_free(_saudio.backend.buffer);
+        _saudio.backend.buffer = 0;
+        pa_simple_free(_saudio.backend.device);
+        _saudio.backend.device = 0;
+        return false;
+    }
+    return true;
+}
+
+_SOKOL_PRIVATE void _saudio_pulseaudio_backend_shutdown(void) {
+    SOKOL_ASSERT(_saudio.backend.device);
+    SOKOL_ASSERT(_saudio.backend.buffer);
+    _saudio.backend.thread_stop = true;
+    pthread_join(_saudio.backend.thread, 0);
+    pa_simple_drain(_saudio.backend.device, 0);
+    pa_simple_free(_saudio.backend.device);
+    _saudio.backend.device = 0;
+    _saudio_free(_saudio.backend.buffer);
+    _saudio.backend.buffer = 0;
+}
+
 // >>alsa
-#elif defined(_SAUDIO_LINUX)
+#elif defined(_SAUDIO_ALSA)
 
 /* the streaming callback runs in a separate thread */
 _SOKOL_PRIVATE void* _saudio_alsa_cb(void* param) {
@@ -1491,12 +1611,6 @@ _SOKOL_PRIVATE void _saudio_alsa_backend_shutdown(void) {
     _saudio_free(_saudio.backend.buffer);
 }
 
-// ██     ██  █████  ███████  █████  ██████  ██
-// ██     ██ ██   ██ ██      ██   ██ ██   ██ ██
-// ██  █  ██ ███████ ███████ ███████ ██████  ██
-// ██ ███ ██ ██   ██      ██ ██   ██ ██      ██
-//  ███ ███  ██   ██ ███████ ██   ██ ██      ██
-//
 // >>wasapi
 #elif defined(_SAUDIO_WINDOWS)
 
@@ -1603,12 +1717,15 @@ _SOKOL_PRIVATE void _saudio_wasapi_release(void) {
 
 _SOKOL_PRIVATE bool _saudio_wasapi_backend_init(void) {
     REFERENCE_TIME dur;
-    /* CoInitializeEx could have been called elsewhere already, in which
-        case the function returns with S_FALSE (thus it does not make much
-        sense to check the result)
-    */
-    HRESULT hr = CoInitializeEx(0, COINIT_MULTITHREADED);
-    _SOKOL_UNUSED(hr);
+    HRESULT hr;
+    if (!_saudio.desc.win32.skip_coinitialize) {
+        /* CoInitializeEx could have been called elsewhere already, in which
+            case the function returns with S_FALSE (thus it does not make much
+            sense to check the result)
+        */
+        hr = CoInitializeEx(0, COINIT_MULTITHREADED);
+        _SOKOL_UNUSED(hr);
+    }
     _saudio.backend.thread.buffer_end_event = CreateEvent(0, FALSE, FALSE, 0);
     if (0 == _saudio.backend.thread.buffer_end_event) {
         _SAUDIO_ERROR(WASAPI_CREATE_EVENT_FAILED);
@@ -1711,15 +1828,11 @@ _SOKOL_PRIVATE void _saudio_wasapi_backend_shutdown(void) {
         IAudioClient_Stop(_saudio.backend.audio_client);
     }
     _saudio_wasapi_release();
-    CoUninitialize();
+    if (!_saudio.desc.win32.skip_coinitialize) {
+        CoUninitialize();
+    }
 }
 
-// ██     ██ ███████ ██████   █████  ██    ██ ██████  ██  ██████
-// ██     ██ ██      ██   ██ ██   ██ ██    ██ ██   ██ ██ ██    ██
-// ██  █  ██ █████   ██████  ███████ ██    ██ ██   ██ ██ ██    ██
-// ██ ███ ██ ██      ██   ██ ██   ██ ██    ██ ██   ██ ██ ██    ██
-//  ███ ███  ███████ ██████  ██   ██  ██████  ██████  ██  ██████
-//
 // >>webaudio
 #elif defined(_SAUDIO_EMSCRIPTEN)
 
@@ -1787,11 +1900,20 @@ EM_JS(int, saudio_js_init, (int sample_rate, int num_channels, int buffer_size),
         // in some browsers, WebAudio needs to be activated on a user action
         const resume_webaudio = () => {
             if (Module._saudio_context) {
-                if (Module._saudio_context.state === 'suspended') {
-                    Module._saudio_context.resume();
+                const state = Module._saudio_context.state;
+                if ((state === 'suspended') || (state === 'interrupted')) {
+                    Module._saudio_context.resume().catch((err) => {
+                        console.warn('sokol_audio.h: webaudio resume failed');
+                    });
                 }
             }
         };
+        Module._saudio_context.onstatechange = resume_webaudio;
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                resume_webaudio();
+            }
+        });
         document.addEventListener('click', resume_webaudio, {once:true});
         document.addEventListener('touchend', resume_webaudio, {once:true});
         document.addEventListener('keydown', resume_webaudio, {once:true});
@@ -1836,15 +1958,18 @@ EM_JS(int, saudio_js_buffer_frames, (void), {
     }
 })
 
-/* return 1 if the WebAudio context is currently suspended, else 0 */
+/* return 1 if the WebAudio context is currently suspended (or interrupted), else 0 */
 EM_JS(int, saudio_js_suspended, (void), {
     if (Module._saudio_context) {
-        if (Module._saudio_context.state === 'suspended') {
+        const state = Module._saudio_context.state;
+        if ((state === 'suspended') || (state === 'interrupted')) {
             return 1;
-        }
-        else {
+        } else {
             return 0;
         }
+    } else {
+        // shouldn't actually happen since caller makes sure that setup has been called
+        return 0;
     }
 })
 
@@ -1870,12 +1995,6 @@ _SOKOL_PRIVATE void _saudio_webaudio_backend_shutdown(void) {
     }
 }
 
-//  █████   █████  ██    ██ ██████  ██  ██████
-// ██   ██ ██   ██ ██    ██ ██   ██ ██ ██    ██
-// ███████ ███████ ██    ██ ██   ██ ██ ██    ██
-// ██   ██ ██   ██ ██    ██ ██   ██ ██ ██    ██
-// ██   ██ ██   ██  ██████  ██████  ██  ██████
-//
 // >>aaudio
 #elif defined(_SAUDIO_ANDROID)
 
@@ -1975,16 +2094,13 @@ _SOKOL_PRIVATE bool _saudio_aaudio_backend_init(void) {
     return true;
 }
 
-//  ██████  ██████  ██████  ███████  █████  ██    ██ ██████  ██  ██████
-// ██      ██    ██ ██   ██ ██      ██   ██ ██    ██ ██   ██ ██ ██    ██
-// ██      ██    ██ ██████  █████   ███████ ██    ██ ██   ██ ██ ██    ██
-// ██      ██    ██ ██   ██ ██      ██   ██ ██    ██ ██   ██ ██ ██    ██
-//  ██████  ██████  ██   ██ ███████ ██   ██  ██████  ██████  ██  ██████
-//
 // >>coreaudio
 #elif defined(_SAUDIO_APPLE)
 
 #if defined(_SAUDIO_IOS)
+// silence iOS AVAudioSessionInterruptionTypeBegan deprecation warning
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #if __has_feature(objc_arc)
 #define _SAUDIO_OBJC_RELEASE(obj) { obj = nil; }
 #else
@@ -2037,10 +2153,11 @@ _SOKOL_PRIVATE bool _saudio_aaudio_backend_init(void) {
     }
 }
 @end
+#pragma clang diagnostic pop
 #endif // _SAUDIO_IOS
 
 /* NOTE: the buffer data callback is called on a separate thread! */
-_SOKOL_PRIVATE void _saudio_coreaudio_callback(void* user_data, _saudio_AudioQueueRef queue, _saudio_AudioQueueBufferRef buffer) {
+_SOKOL_PRIVATE void _saudio_coreaudio_callback(void* user_data, AudioQueueRef queue, AudioQueueBufferRef buffer) {
     _SOKOL_UNUSED(user_data);
     if (_saudio_has_callback()) {
         const int num_frames = (int)buffer->mAudioDataByteSize / _saudio.bytes_per_frame;
@@ -2092,17 +2209,17 @@ _SOKOL_PRIVATE bool _saudio_coreaudio_backend_init(void) {
     #endif
 
     /* create an audio queue with fp32 samples */
-    _saudio_AudioStreamBasicDescription fmt;
+    AudioStreamBasicDescription fmt;
     _saudio_clear(&fmt, sizeof(fmt));
     fmt.mSampleRate = (double) _saudio.sample_rate;
-    fmt.mFormatID = _saudio_kAudioFormatLinearPCM;
-    fmt.mFormatFlags = _saudio_kLinearPCMFormatFlagIsFloat | _saudio_kAudioFormatFlagIsPacked;
+    fmt.mFormatID = kAudioFormatLinearPCM;
+    fmt.mFormatFlags = kLinearPCMFormatFlagIsFloat | kAudioFormatFlagIsPacked;
     fmt.mFramesPerPacket = 1;
     fmt.mChannelsPerFrame = (uint32_t) _saudio.num_channels;
     fmt.mBytesPerFrame = (uint32_t)sizeof(float) * (uint32_t)_saudio.num_channels;
     fmt.mBytesPerPacket = fmt.mBytesPerFrame;
     fmt.mBitsPerChannel = 32;
-    _saudio_OSStatus res = AudioQueueNewOutput(&fmt, _saudio_coreaudio_callback, 0, NULL, NULL, 0, &_saudio.backend.ca_audio_queue);
+    OSStatus res = AudioQueueNewOutput(&fmt, _saudio_coreaudio_callback, 0, NULL, NULL, 0, &_saudio.backend.ca_audio_queue);
     if (0 != res) {
         _SAUDIO_ERROR(COREAUDIO_NEW_OUTPUT_FAILED);
         return false;
@@ -2111,7 +2228,7 @@ _SOKOL_PRIVATE bool _saudio_coreaudio_backend_init(void) {
 
     /* create 2 audio buffers */
     for (int i = 0; i < 2; i++) {
-        _saudio_AudioQueueBufferRef buf = NULL;
+        AudioQueueBufferRef buf = NULL;
         const uint32_t buf_byte_size = (uint32_t)_saudio.buffer_frames * fmt.mBytesPerFrame;
         res = AudioQueueAllocateBuffer(_saudio.backend.ca_audio_queue, buf_byte_size, &buf);
         if (0 != res) {
@@ -2137,6 +2254,194 @@ _SOKOL_PRIVATE bool _saudio_coreaudio_backend_init(void) {
     return true;
 }
 
+// >>vita
+#elif defined(_SAUDIO_VITA)
+
+/* the streaming callback runs in a separate thread */
+_SOKOL_PRIVATE void* _saudio_vita_cb(void* param) {
+    _SOKOL_UNUSED(param);
+    while (!_saudio.backend.thread_stop) {
+        for (int i = 0; i < (_saudio.buffer_frames * _saudio.num_channels); i++) {
+            _saudio.backend.buffer_vita[i] = (int16_t)(_saudio.backend.buffer[i] * 32767.0f);
+        }
+        int write_res = sceAudioOutOutput(_saudio.backend.device, _saudio.backend.buffer_vita);
+        if (write_res < 0) {
+            /* underrun occurred */
+        }
+        else {
+            /* fill the streaming buffer with new data */
+            if (_saudio_has_callback()) {
+                _saudio_stream_callback(_saudio.backend.buffer, _saudio.backend.buffer_frames, _saudio.num_channels);
+            }
+            else {
+                if (0 == _saudio_fifo_read(&_saudio.fifo, (uint8_t*)_saudio.backend.buffer, _saudio.backend.buffer_byte_size)) {
+                    /* not enough read data available, fill the entire buffer with silence */
+                    _saudio_clear(_saudio.backend.buffer, (size_t)_saudio.backend.buffer_byte_size);
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+_SOKOL_PRIVATE bool _saudio_vita_backend_init(void) {
+    SceAudioOutMode sceAudioOutMode = _saudio.num_channels == 1 ? SCE_AUDIO_OUT_MODE_MONO : SCE_AUDIO_OUT_MODE_STEREO;
+    int rc = sceAudioOutOpenPort(SCE_AUDIO_OUT_PORT_TYPE_BGM, _saudio.buffer_frames, _saudio.sample_rate, sceAudioOutMode);
+    if (rc < 0) {
+        _SAUDIO_ERROR(VITA_SCEAUDIO_OPEN_FAILED);
+        return false;
+    }
+    _saudio.backend.device = rc;
+
+    /* read back actual sample rate and channels */
+    _saudio.sample_rate = (int)_saudio.sample_rate;
+    _saudio.bytes_per_frame = _saudio.num_channels * (int)sizeof(float);
+
+    /* allocate the streaming buffer */
+    _saudio.backend.buffer_byte_size = _saudio.buffer_frames * _saudio.bytes_per_frame;
+    _saudio.backend.buffer_frames = _saudio.buffer_frames;
+    _saudio.backend.buffer = (float*) _saudio_malloc_clear((size_t)_saudio.backend.buffer_byte_size);
+    _saudio.backend.buffer_vita = (int16_t*) _saudio_malloc_clear((size_t)(_saudio.buffer_frames * _saudio.num_channels * (int)sizeof(int16_t)));
+
+    /* create the buffer-streaming start thread */
+    if (0 != pthread_create(&_saudio.backend.thread, 0, _saudio_vita_cb, 0)) {
+        _SAUDIO_ERROR(VITA_PTHREAD_CREATE_FAILED);
+        if (_saudio.backend.device >= 0) {
+            sceAudioOutReleasePort(_saudio.backend.device);
+            _saudio.backend.device = -1;
+        }
+        return false;
+    }
+
+    return true;
+}
+
+_SOKOL_PRIVATE void _saudio_vita_backend_shutdown(void) {
+    _saudio.backend.thread_stop = true;
+    pthread_join(_saudio.backend.thread, 0);
+    sceAudioOutReleasePort(_saudio.backend.device);
+    _saudio_free(_saudio.backend.buffer_vita);
+    _saudio_free(_saudio.backend.buffer);
+}
+
+// >>3ds
+#elif defined(_SAUDIO_N3DS)
+
+/* NDSP triggers a callback for _saudio_n3ds_cb on the main thread */
+_SOKOL_PRIVATE void _saudio_n3ds_cb(void*) {
+    if(_saudio.backend.thread_stop) {
+        return;
+    }
+
+    const float scale = 32767.0f;
+
+    ndspWaveBuf* bufferPtr = 0;
+    bufferPtr = 0;
+    int i = 0;
+
+    /* pick an available queue */
+    for (i = 0; i < _saudio.backend.n3ds_desc.queue_count; ++i) {
+        if (_saudio.backend.queue_n3ds[i].status == NDSP_WBUF_DONE) {
+            bufferPtr = &_saudio.backend.queue_n3ds[i];
+            break;
+        }
+    }
+
+    if (!bufferPtr) {
+        /* no buffers are available. we don't want to play     */
+        /* anything, but we also don't want to drain the queue */
+        return;
+    }
+
+    int16_t* target_buffer = bufferPtr->data_pcm16;
+    const float* source_buffer = _saudio.backend.buffer;
+    for (i = 0; i < _saudio.backend.samples_per_buffer; i++) {
+        /* data_pcm16 points to a region in the linear alloc _saudio.backend.buffer_n3ds */
+        target_buffer[i] = (int16_t)(source_buffer[i] * scale);
+    }
+
+    bufferPtr->nsamples = _saudio.buffer_frames; /* nsamples is actually frames */
+    ndspChnWaveBufAdd(_saudio.backend.n3ds_desc.channel_id, bufferPtr);
+    DSP_FlushDataCache(target_buffer, bufferPtr->nsamples * sizeof(int16_t));
+
+    /* fill the streaming buffer with new data */
+    if (_saudio_has_callback()) {
+        _saudio_stream_callback(_saudio.backend.buffer, _saudio.buffer_frames, _saudio.num_channels);
+    }
+    else {
+        if (0 == _saudio_fifo_read(&_saudio.fifo, (uint8_t*)_saudio.backend.buffer, _saudio.backend.buffer_byte_size)) {
+            /* not enough read data available, fill the entire buffer with silence */
+            _saudio_clear(_saudio.backend.buffer, (size_t)_saudio.backend.buffer_byte_size);
+        }
+    }
+}
+
+_SOKOL_PRIVATE bool _saudio_n3ds_backend_init(void) {
+    int rc = ndspInit();
+    if (rc != 0) {
+        _SAUDIO_ERROR(N3DS_NDSP_OPEN_FAILED);
+        return false;
+    }
+
+    /* set defaults if not provided */
+    _saudio.backend.n3ds_desc.queue_count = _saudio_def(_saudio.desc.n3ds.queue_count, 2);
+    _saudio.backend.n3ds_desc.interpolation_type = _saudio_def(_saudio.desc.n3ds.interpolation_type, SAUDIO_N3DS_DSP_INTERP_POLYPHASE);
+    _saudio.backend.n3ds_desc.channel_id = _saudio_def(_saudio.desc.n3ds.channel_id, 0);
+
+    /* clamp to 2 channels max */
+    if (_saudio.num_channels > 2) {
+        _saudio.num_channels = 2;
+    }
+
+    ndspChnReset(_saudio.backend.n3ds_desc.channel_id);
+    ndspChnWaveBufClear(_saudio.backend.n3ds_desc.channel_id);
+    ndspChnSetInterp(_saudio.backend.n3ds_desc.channel_id, (ndspInterpType)_saudio.backend.n3ds_desc.interpolation_type); /* cast to n3ds enum */
+    ndspChnSetRate(_saudio.backend.n3ds_desc.channel_id, _saudio.sample_rate);
+    ndspChnSetFormat(_saudio.backend.n3ds_desc.channel_id, _saudio.num_channels == 1 ? NDSP_FORMAT_MONO_PCM16 : NDSP_FORMAT_STEREO_PCM16);
+    ndspSetOutputMode(_saudio.num_channels == 1 ? NDSP_OUTPUT_MONO : NDSP_OUTPUT_STEREO);
+
+    /* read back actual sample rate and channels */
+    _saudio.sample_rate = (int)_saudio.sample_rate;
+    _saudio.bytes_per_frame = _saudio.num_channels * (int)sizeof(float);
+
+    /* allocate the streaming buffer */
+    _saudio.backend.samples_per_buffer = _saudio.buffer_frames * _saudio.num_channels;
+    _saudio.backend.buffer_byte_size = _saudio.buffer_frames * _saudio.bytes_per_frame;
+    _saudio.backend.buffer = (float*) _saudio_malloc_clear((size_t)_saudio.backend.buffer_byte_size);
+    _saudio.backend.buffer_n3ds = (int16_t*)linearAlloc(_saudio.backend.n3ds_desc.queue_count * _saudio.backend.samples_per_buffer * sizeof(int16_t));
+    _saudio.backend.queue_n3ds = (ndspWaveBuf*)_saudio_malloc(_saudio.backend.n3ds_desc.queue_count * sizeof(ndspWaveBuf));
+
+    /* prepare the 3ds audio queues */
+    int16_t* bufferPtrCopy = _saudio.backend.buffer_n3ds;
+    for (int i = 0; i < _saudio.backend.n3ds_desc.queue_count; ++i) {
+        _saudio.backend.queue_n3ds[i].data_vaddr = bufferPtrCopy; /* point the queue at the section of the linear buffer */
+        _saudio.backend.queue_n3ds[i].looping = false; /* the user should handle looping on their end */
+        _saudio.backend.queue_n3ds[i].status = NDSP_WBUF_DONE; /* default to done status for buffering logic */
+
+        bufferPtrCopy += _saudio.backend.samples_per_buffer;
+    }
+
+    /* instead of a thread, ndsp will trigger a callback */
+    /* when it needs more data.                          */
+    ndspSetCallback(_saudio_n3ds_cb, 0);
+
+    return true;
+}
+
+_SOKOL_PRIVATE void _saudio_n3ds_backend_shutdown(void) {
+    _saudio.backend.thread_stop = true;
+
+    if (_saudio.backend.n3ds_desc.channel_id >= 0) {
+        ndspChnWaveBufClear(_saudio.backend.n3ds_desc.channel_id);
+        _saudio.backend.n3ds_desc.channel_id = -1;
+    }
+
+    ndspExit();
+
+    _saudio_free(_saudio.backend.queue_n3ds);
+    _saudio_free(_saudio.backend.buffer_n3ds);
+    _saudio_free(_saudio.backend.buffer);
+}
 #else
 #error "unsupported platform"
 #endif
@@ -2144,7 +2449,9 @@ _SOKOL_PRIVATE bool _saudio_coreaudio_backend_init(void) {
 bool _saudio_backend_init(void) {
     #if defined(SOKOL_DUMMY_BACKEND)
         return _saudio_dummy_backend_init();
-    #elif defined(_SAUDIO_LINUX)
+    #elif defined(_SAUDIO_PULSEAUDIO)
+        return _saudio_pulseaudio_backend_init();
+    #elif defined(_SAUDIO_ALSA)
         return _saudio_alsa_backend_init();
     #elif defined(_SAUDIO_WINDOWS)
         return _saudio_wasapi_backend_init();
@@ -2154,6 +2461,10 @@ bool _saudio_backend_init(void) {
         return _saudio_aaudio_backend_init();
     #elif defined(_SAUDIO_APPLE)
         return _saudio_coreaudio_backend_init();
+    #elif defined(_SAUDIO_VITA)
+        return _saudio_vita_backend_init();
+    #elif defined(_SAUDIO_N3DS)
+        return _saudio_n3ds_backend_init();
     #else
     #error "unknown platform"
     #endif
@@ -2162,7 +2473,9 @@ bool _saudio_backend_init(void) {
 void _saudio_backend_shutdown(void) {
     #if defined(SOKOL_DUMMY_BACKEND)
         _saudio_dummy_backend_shutdown();
-    #elif defined(_SAUDIO_LINUX)
+    #elif defined(_SAUDIO_PULSEAUDIO)
+        _saudio_pulseaudio_backend_shutdown();
+    #elif defined(_SAUDIO_ALSA)
         _saudio_alsa_backend_shutdown();
     #elif defined(_SAUDIO_WINDOWS)
         _saudio_wasapi_backend_shutdown();
@@ -2172,17 +2485,15 @@ void _saudio_backend_shutdown(void) {
         _saudio_aaudio_backend_shutdown();
     #elif defined(_SAUDIO_APPLE)
         _saudio_coreaudio_backend_shutdown();
+    #elif defined(_SAUDIO_VITA)
+        _saudio_vita_backend_shutdown();
+    #elif defined(_SAUDIO_N3DS)
+        _saudio_n3ds_backend_shutdown();
     #else
     #error "unknown platform"
     #endif
 }
 
-// ██████  ██    ██ ██████  ██      ██  ██████
-// ██   ██ ██    ██ ██   ██ ██      ██ ██
-// ██████  ██    ██ ██████  ██      ██ ██
-// ██      ██    ██ ██   ██ ██      ██ ██
-// ██       ██████  ██████  ███████ ██  ██████
-//
 // >>public
 SOKOL_API_IMPL void saudio_setup(const saudio_desc* desc) {
     SOKOL_ASSERT(!_saudio.valid);
