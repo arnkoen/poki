@@ -73,12 +73,20 @@
     - on Linux with Vulkan: vulkan
     - on Android: GLESv3, log, android
     - on Windows:
+<<<<<<< HEAD
+=======
+        - with Vulkan: link with vulkan-1 (this is explicit in case you want to
+          use your own Vulkan loader library)
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
         - with D3D11:
             - on MSVC or Clang: no action needed, libs are defined in-source via pragma-comment-lib
             - on MINGW/MSYS2 gcc: compile with '-mwin32' so that _WIN32 is defined and link with -ld3d11
         - with GL: no linking needed since sokol_gfx.h comes with its own GL loader on Windows
+<<<<<<< HEAD
         - with Vulkan: explicitly link with vulkan-1 (this is explicit in case you want to use
           your own Vulkan loader)
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
     On macOS and iOS, the implementation must be compiled as Objective-C.
 
@@ -2371,7 +2379,10 @@ typedef struct sg_features {
     bool draw_base_vertex;              // draw with (base vertex > 0) && (base_instance == 0) supported
     bool draw_base_instance;            // draw with (base instance > 0) supported
     bool dual_source_blending;          // dual-source-blending supported
+<<<<<<< HEAD
     bool vertexformat_int10_n2;         // SG_VERTEXFORMAT_INT10_N2 is supported
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     bool gl_texture_views;              // supports 'proper' texture views (GL 4.3+)
 } sg_features;
 
@@ -4996,9 +5007,12 @@ typedef struct sg_stats {
     _SG_LOGITEM_XMACRO(VALIDATE_PIPELINEDESC_SHADER_READONLY_STORAGEBUFFERS, "sg_pipeline_desc.shader: only readonly storage buffer bindings allowed in render pipelines") \
     _SG_LOGITEM_XMACRO(VALIDATE_PIPELINEDESC_BLENDOP_MINMAX_REQUIRES_BLENDFACTOR_ONE, "SG_BLENDOP_MIN/MAX requires all blend factors to be SG_BLENDFACTOR_ONE") \
     _SG_LOGITEM_XMACRO(VALIDATE_PIPELINEDESC_DUAL_SOURCE_BLENDING_NOT_SUPPORTED, "dual source blending not supported (sg_features.dual_source_blending)") \
+<<<<<<< HEAD
     _SG_LOGITEM_XMACRO(VALIDATE_PIPELINEDESC_DEPTH_FORMAT_NONE_BUT_DEPTH_WRITE_ENABLED, "sg_pipeline_desc.depth.write_enabled cannot be true when sg_pipeline_desc.depth.pixel_format is SG_PIXELFORMAT_NONE") \
     _SG_LOGITEM_XMACRO(VALIDATE_PIPELINEDESC_DEPTH_FORMAT_NONE_COMPARE_FUNC_MISMATCH, "sg_pipeline_desc.depth.compare must be SG_COMPAREFUNC_ALWAYS or SG_COMPAREFUNC_NEVER when sg_pipeline_desc.pixel_format is SG_PIXELFORMAT_NONE") \
     _SG_LOGITEM_XMACRO(VALIDATE_PIPELINEDESC_COLOR_COUNT, "sg_pipeline_desc.color_count is out of range (must be >= 0 and <= SG_MAX_COLOR_ATTACHMENTS)") \
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     _SG_LOGITEM_XMACRO(VALIDATE_VIEWDESC_CANARY, "sg_view_desc not initialized") \
     _SG_LOGITEM_XMACRO(VALIDATE_VIEWDESC_UNIQUE_VIEWTYPE, "sg_view_desc: only one view type can be active") \
     _SG_LOGITEM_XMACRO(VALIDATE_VIEWDESC_ANY_VIEWTYPE, "sg_view_desc: exactly one view type must be active") \
@@ -6075,6 +6089,7 @@ inline int sg_append_buffer(sg_buffer buf_id, const sg_range& data) { return sg_
             #define _SOKOL_GL_HAS_MSAA_TEXTURES (1)
         #endif
     #elif defined(__APPLE__)
+<<<<<<< HEAD
         #if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
             #if defined(TARGET_OS_MACCATALYST) && TARGET_OS_MACCATALYST
                 #define _SOKOL_GL_HAS_COLORMASKI (1)
@@ -6083,6 +6098,12 @@ inline int sg_append_buffer(sg_buffer buf_id, const sg_range& data) { return sg_
             #else
                 #define _SOKOL_GL_HAS_TEXSTORAGE (1)
             #endif
+=======
+        #if defined(TARGET_OS_IPHONE) && !TARGET_OS_IPHONE
+            #define _SOKOL_GL_HAS_COLORMASKI (1)
+            #define _SOKOL_GL_HAS_BASEVERTEX (1)
+            #define _SOKOL_GL_HAS_DUALSOURCEBLENDING (1)
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
         #else
             #define _SOKOL_GL_HAS_COLORMASKI (1)
             #define _SOKOL_GL_HAS_BASEVERTEX (1)
@@ -10512,7 +10533,10 @@ _SOKOL_PRIVATE void _sg_gl_init_caps_glcore(void) {
     _sg.features.draw_base_vertex = version >= 320;
     _sg.features.draw_base_instance = version >= 420;
     _sg.features.dual_source_blending = version >= 330;
+<<<<<<< HEAD
     _sg.features.vertexformat_int10_n2 = true;
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
     // scan extensions
     bool has_s3tc = false;  // BC1..BC3
@@ -10640,7 +10664,10 @@ _SOKOL_PRIVATE void _sg_gl_init_caps_gles3(void) {
     _sg.features.draw_base_vertex = version >= 320;
     _sg.features.draw_base_instance = false;
     _sg.features.dual_source_blending = false;
+<<<<<<< HEAD
     _sg.features.vertexformat_int10_n2 = true;
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
     bool has_s3tc = false;  // BC1..BC3
     bool has_rgtc = false;  // BC4 and BC5
@@ -13836,7 +13863,10 @@ _SOKOL_PRIVATE void _sg_d3d11_init_caps(void) {
     _sg.features.draw_base_vertex = true;
     _sg.features.draw_base_instance = true;
     _sg.features.dual_source_blending = true;
+<<<<<<< HEAD
     _sg.features.vertexformat_int10_n2 = false;
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
     _sg.limits.max_image_size_2d = 16 * 1024;
     _sg.limits.max_image_size_cube = 16 * 1024;
@@ -14280,7 +14310,11 @@ _SOKOL_PRIVATE sg_resource_state _sg_d3d11_create_shader(_sg_shader_t* shd, cons
         const _sg_shader_uniform_block_t* ub = &shd->cmn.uniform_blocks[ub_index];
         ID3D11Buffer* cbuf = 0;
         _SG_STRUCT(D3D11_BUFFER_DESC, cb_desc);
+<<<<<<< HEAD
         cb_desc.ByteWidth = (UINT)_sg_roundup_pow2((int)ub->size, 16);
+=======
+        cb_desc.ByteWidth = (UINT)_sg_roundup((int)ub->size, 16);
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
         cb_desc.Usage = D3D11_USAGE_DEFAULT;
         cb_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
         hr = _sg_d3d11_CreateBuffer(_sg.d3d11.dev, &cb_desc, NULL, &cbuf);
@@ -15981,7 +16015,10 @@ _SOKOL_PRIVATE void _sg_mtl_init_caps(void) {
     _sg.features.draw_base_vertex = true;
     _sg.features.draw_base_instance = true;
     _sg.features.dual_source_blending = true;
+<<<<<<< HEAD
     _sg.features.vertexformat_int10_n2 = true;
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
     _sg.features.image_clamp_to_border = false;
     #if (MAC_OS_X_VERSION_MAX_ALLOWED >= 120000) || (__IPHONE_OS_VERSION_MAX_ALLOWED >= 140000)
@@ -18239,7 +18276,10 @@ _SOKOL_PRIVATE void _sg_wgpu_init_caps(void) {
     _sg.features.draw_base_vertex = true;
     _sg.features.draw_base_instance = true;
     _sg.features.dual_source_blending = wgpuDeviceHasFeature(_sg.wgpu.dev, WGPUFeatureName_DualSourceBlending);
+<<<<<<< HEAD
     _sg.features.vertexformat_int10_n2 = false;
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
     wgpuDeviceGetLimits(_sg.wgpu.dev, &_sg.wgpu.limits);
 
@@ -19085,6 +19125,7 @@ _SOKOL_PRIVATE void _sg_wgpu_copy_buffer_data(const _sg_buffer_t* buf, uint64_t 
     }
 }
 
+<<<<<<< HEAD
 _SOKOL_PRIVATE void _sg_wgpu_write_miplevel_data(const _sg_image_t* img,
     const uint8_t* src_ptr,
     size_t src_size,
@@ -19154,6 +19195,32 @@ _SOKOL_PRIVATE void _sg_wgpu_copy_image_data(const _sg_image_t* img, const sg_im
             mip_width,
             mip_height,
             mip_depth_or_slices);
+=======
+_SOKOL_PRIVATE void _sg_wgpu_copy_image_data(const _sg_image_t* img, const sg_image_data* data) {
+    _SG_STRUCT(WGPUTexelCopyBufferLayout, wgpu_layout);
+    _SG_STRUCT(WGPUTexelCopyTextureInfo, wgpu_copy_tex);
+    wgpu_copy_tex.texture = img->wgpu.tex;
+    wgpu_copy_tex.aspect = WGPUTextureAspect_All;
+    _SG_STRUCT(WGPUExtent3D, wgpu_extent);
+    for (int mip_index = 0; mip_index < img->cmn.num_mipmaps; mip_index++) {
+        wgpu_copy_tex.mipLevel = (uint32_t)mip_index;
+        int mip_width = _sg_miplevel_dim(img->cmn.width, mip_index);
+        int mip_height = _sg_miplevel_dim(img->cmn.height, mip_index);
+        int mip_slices = (img->cmn.type == SG_IMAGETYPE_3D) ? _sg_miplevel_dim(img->cmn.num_slices, mip_index) : img->cmn.num_slices;
+        const int row_pitch = _sg_row_pitch(img->cmn.pixel_format, mip_width, 1);
+        const int num_rows = _sg_num_rows(img->cmn.pixel_format, mip_height);
+        if (_sg_is_compressed_pixel_format(img->cmn.pixel_format)) {
+            mip_width = _sg_roundup(mip_width, 4);
+            mip_height = _sg_roundup(mip_height, 4);
+        }
+        wgpu_layout.bytesPerRow = (uint32_t)row_pitch;
+        wgpu_layout.rowsPerImage = (uint32_t)num_rows;
+        wgpu_extent.width = (uint32_t)mip_width;
+        wgpu_extent.height = (uint32_t)mip_height;
+        wgpu_extent.depthOrArrayLayers = (uint32_t)mip_slices;
+        const sg_range* mip_data = &data->mip_levels[mip_index];
+        wgpuQueueWriteTexture(_sg.wgpu.queue, &wgpu_copy_tex, mip_data->ptr, mip_data->size, &wgpu_layout, &wgpu_extent);
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     }
 }
 
@@ -19817,11 +19884,18 @@ _SOKOL_PRIVATE void _sg_wgpu_end_pass(const _sg_attachments_ptrs_t* atts) {
 }
 
 _SOKOL_PRIVATE void _sg_wgpu_commit(void) {
+<<<<<<< HEAD
     if (!_sg.wgpu.cmd_enc) {
         // no valid pass in this frame
         return;
     }
     _sg_wgpu_uniform_system_on_commit();
+=======
+    SOKOL_ASSERT(_sg.wgpu.cmd_enc);
+
+    _sg_wgpu_uniform_system_on_commit();
+
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     _SG_STRUCT(WGPUCommandBufferDescriptor, cmd_buf_desc);
     WGPUCommandBuffer wgpu_cmd_buf = wgpuCommandEncoderFinish(_sg.wgpu.cmd_enc, &cmd_buf_desc);
     SOKOL_ASSERT(wgpu_cmd_buf);
@@ -19890,7 +19964,11 @@ _SOKOL_PRIVATE void _sg_wgpu_apply_uniforms(int ub_slot, const sg_range* data) {
     _sg_stats_inc(wgpu.uniforms.num_set_bindgroup);
     memcpy(_sg.wgpu.uniform.staging + _sg.wgpu.uniform.offset, data->ptr, data->size);
     _sg.wgpu.uniform.bind_offsets[ub_slot] = _sg.wgpu.uniform.offset;
+<<<<<<< HEAD
     _sg.wgpu.uniform.offset = _sg_roundup_pow2_u32(_sg.wgpu.uniform.offset + (uint32_t)data->size, alignment);
+=======
+    _sg.wgpu.uniform.offset = _sg_roundup_u32(_sg.wgpu.uniform.offset + (uint32_t)data->size, alignment);
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     _sg.wgpu.uniform.dirty = true;
 }
 
@@ -19940,6 +20018,7 @@ _SOKOL_PRIVATE void _sg_wgpu_append_buffer(_sg_buffer_t* buf, const sg_range* da
 _SOKOL_PRIVATE void _sg_wgpu_update_image(_sg_image_t* img, const sg_image_data* data) {
     SOKOL_ASSERT(img && data);
     _sg_wgpu_copy_image_data(img, data);
+<<<<<<< HEAD
 }
 
 _SOKOL_PRIVATE void _sg_wgpu_write_buffer_transient(_sg_buffer_t* buf, const sg_write_buffer_desc* desc, bool first_time_in_frame) {
@@ -20001,6 +20080,8 @@ _SOKOL_PRIVATE void _sg_wgpu_write_image_unsealed(_sg_image_t* img, const sg_wri
         desc->size.width,
         desc->size.height,
         desc->size.num_slices);
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 }
 
 // ██    ██ ██    ██ ██      ██   ██  █████  ███    ██     ██████   █████   ██████ ██   ██ ███████ ███    ██ ██████
@@ -20013,6 +20094,7 @@ _SOKOL_PRIVATE void _sg_wgpu_write_image_unsealed(_sg_image_t* img, const sg_wri
 // >>vk
 #elif defined(SOKOL_VULKAN)
 
+<<<<<<< HEAD
 _SOKOL_PRIVATE _sg_vk_access_t _sg_vk_default_buffer_access_mask(const _sg_buffer_t* buf) {
     _sg_vk_access_t res = 0;
     if (buf->cmn.usage.vertex_buffer) {
@@ -20032,6 +20114,8 @@ _SOKOL_PRIVATE _sg_vk_access_t _sg_vk_default_image_access_mask(const _sg_image_
     return _SG_VK_ACCESS_TEXTURE;
 }
 
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 _SOKOL_PRIVATE void _sg_vk_set_object_label(VkObjectType obj_type, uint64_t obj_handle, const char* label) {
     #if defined(SOKOL_DEBUG)
         SOKOL_ASSERT(_sg.vk.dev);
@@ -20987,7 +21071,11 @@ _SOKOL_PRIVATE void _sg_vk_staging_copy_buffer_data(_sg_buffer_t* buf, const sg_
             bytes_remaining = 0;
         }
         region.size = bytes_to_copy;
+<<<<<<< HEAD
         _sg_vk_staging_map_memcpy_unmap(stage_mem, src_ptr, (uint32_t)bytes_to_copy);
+=======
+        _sg_vk_staging_map_memcpy_unmap(dst_mem, src_ptr, (uint32_t)bytes_to_copy);
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
         VkCommandBuffer cmd_buf = _sg_vk_staging_copy_begin();
         vkCmdCopyBuffer(cmd_buf, src_buf, dst_buf, 1, &region);
         _sg_stats_inc(vk.num_cmd_copy_buffer);
@@ -21180,10 +21268,16 @@ _SOKOL_PRIVATE void _sg_vk_staging_stream_buffer_data(_sg_buffer_t* buf, const s
     SOKOL_ASSERT((src_offset + copy_size) <= src_data->size);
     SOKOL_ASSERT((dst_offset + copy_size) <= (size_t)buf->cmn.size);
 
+<<<<<<< HEAD
     const uint8_t* src_ptr = (const uint8_t*)src_data->ptr + src_offset;
     const VkDeviceSize vk_stage_offset = _sg_vk_shared_buffer_memcpy(&_sg.vk.stage.stream, src_ptr, (uint32_t)copy_size);
     if (vk_stage_offset == _SG_VK_SHARED_BUFFER_OVERFLOW_RESULT) {
         _SG_ERROR(VULKAN_STAGING_TRANSIENT_BUFFER_OVERFLOW);
+=======
+    const uint32_t src_offset = (uint32_t)_sg_vk_shared_buffer_memcpy(&_sg.vk.stage.stream, src_data->ptr, (uint32_t)src_data->size);
+    if (src_offset == _SG_VK_SHARED_BUFFER_OVERFLOW_RESULT) {
+        _SG_ERROR(VULKAN_STAGING_STREAM_BUFFER_OVERFLOW);
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
         return;
     }
     VkCommandBuffer cmd_buf = _sg.vk.frame.stream_cmd_buf;
@@ -21239,6 +21333,7 @@ _SOKOL_PRIVATE void _sg_vk_staging_stream_miplevel_data(_sg_image_t* img,
     _SG_STRUCT(VkBufferImageCopy2, region);
     _SG_STRUCT(VkCopyBufferToImageInfo2, copy_info);
     _sg_vk_init_vk_image_staging_structs(img, _sg.vk.stage.stream.cur_buf, &region, &copy_info);
+<<<<<<< HEAD
     const int block_dim = _sg_block_dim(img->cmn.pixel_format);
     const int block_bytesize = _sg_block_bytesize(img->cmn.pixel_format);
     region.bufferRowLength = (uint32_t)((src_bytes_per_row / block_bytesize) * block_dim);
@@ -21254,6 +21349,34 @@ _SOKOL_PRIVATE void _sg_vk_staging_stream_miplevel_data(_sg_image_t* img,
     } else {
         region.imageSubresource.baseArrayLayer = (uint32_t)slice;
         region.imageSubresource.layerCount = (uint32_t)num_slices;
+=======
+    for (int mip_index = 0; mip_index < img->cmn.num_mipmaps; mip_index++) {
+        const sg_range* src_mip = &src_data->mip_levels[mip_index];
+        SOKOL_ASSERT(src_mip->ptr);
+        SOKOL_ASSERT(src_mip->size > 0);
+        const uint32_t src_offset = (uint32_t)_sg_vk_shared_buffer_memcpy(&_sg.vk.stage.stream, src_mip->ptr, (uint32_t)src_mip->size);
+        if (src_offset == _SG_VK_SHARED_BUFFER_OVERFLOW_RESULT) {
+            _SG_ERROR(VULKAN_STAGING_STREAM_BUFFER_OVERFLOW);
+            _sg_vk_image_barrier(cmd_buf, img, _SG_VK_ACCESS_TEXTURE);
+            return;
+        }
+        region.bufferOffset = src_offset;
+        int mip_width = _sg_miplevel_dim(img->cmn.width, mip_index);
+        int mip_height = _sg_miplevel_dim(img->cmn.height, mip_index);
+        int mip_slices = (img->cmn.type == SG_IMAGETYPE_3D) ? _sg_miplevel_dim(img->cmn.num_slices, mip_index) : img->cmn.num_slices;
+        region.imageExtent.width = (uint32_t)mip_width;
+        region.imageExtent.height = (uint32_t)mip_height;
+        region.imageSubresource.mipLevel = (uint32_t)mip_index;
+        if (img->cmn.type == SG_IMAGETYPE_3D) {
+            region.imageExtent.depth = (uint32_t)mip_slices;
+            region.imageSubresource.layerCount = 1;
+        } else {
+            region.imageExtent.depth = 1;
+            region.imageSubresource.layerCount = (uint32_t)mip_slices;
+        }
+        vkCmdCopyBufferToImage2(cmd_buf, &copy_info);
+        _sg_stats_inc(vk.num_cmd_copy_buffer_to_image);
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     }
     const uint8_t* vk_src_ptr = src_ptr + src_offset;
     const size_t vk_size = (size_t)src_bytes_per_slice * (size_t)num_slices;
@@ -21902,7 +22025,10 @@ _SOKOL_PRIVATE void _sg_vk_init_caps(void) {
     _sg.features.draw_base_vertex = true;
     _sg.features.draw_base_instance = true;
     _sg.features.dual_source_blending = true;
+<<<<<<< HEAD
     _sg.features.vertexformat_int10_n2 = true;
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
     SOKOL_ASSERT(_sg.vk.phys_dev);
     _sg.vk.descriptor_buffer_props.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_BUFFER_PROPERTIES_EXT;
@@ -24572,6 +24698,7 @@ _SOKOL_PRIVATE bool _sg_validate_pipeline_desc(const sg_pipeline_desc* desc) {
                 }
             }
         }
+<<<<<<< HEAD
         if (desc->depth.pixel_format == SG_PIXELFORMAT_NONE) {
             _SG_VALIDATE(desc->depth.write_enabled == false, VALIDATE_PIPELINEDESC_DEPTH_FORMAT_NONE_BUT_DEPTH_WRITE_ENABLED);
             _SG_VALIDATE((desc->depth.compare == SG_COMPAREFUNC_ALWAYS) || (desc->depth.compare == SG_COMPAREFUNC_NEVER), VALIDATE_PIPELINEDESC_DEPTH_FORMAT_NONE_COMPARE_FUNC_MISMATCH);
@@ -24583,6 +24710,10 @@ _SOKOL_PRIVATE bool _sg_validate_pipeline_desc(const sg_pipeline_desc* desc) {
             if (color_index >= SG_MAX_COLOR_ATTACHMENTS) {
                 break;
             }
+=======
+        for (size_t color_index = 0; color_index < (size_t)desc->color_count; color_index++) {
+            SOKOL_ASSERT(color_index < SG_MAX_COLOR_ATTACHMENTS);
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
             const sg_blend_state* bs = &desc->colors[color_index].blend;
             if ((bs->op_rgb == SG_BLENDOP_MIN) || (bs->op_rgb == SG_BLENDOP_MAX)) {
                 _SG_VALIDATE((bs->src_factor_rgb == SG_BLENDFACTOR_ONE) && (bs->dst_factor_rgb == SG_BLENDFACTOR_ONE), VALIDATE_PIPELINEDESC_BLENDOP_MINMAX_REQUIRES_BLENDFACTOR_ONE);
@@ -25969,10 +26100,14 @@ _SOKOL_PRIVATE sg_pipeline_desc _sg_pipeline_desc_defaults(const sg_pipeline_des
 
     // resolve vertex layout strides and offsets
     _SG_STRUCT(int, auto_offset[SG_MAX_VERTEXBUFFER_BINDSLOTS]);
+<<<<<<< HEAD
     _SG_STRUCT(bool, use_auto_offset[SG_MAX_VERTEXBUFFER_BINDSLOTS]);
     for (int buf_index = 0; buf_index < SG_MAX_VERTEXBUFFER_BINDSLOTS; buf_index++) {
         use_auto_offset[buf_index] = true;
     }
+=======
+    bool use_auto_offset = true;
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     for (int attr_index = 0; attr_index < SG_MAX_VERTEX_ATTRIBUTES; attr_index++) {
         const sg_vertex_attr_state* a_state = &def.layout.attrs[attr_index];
         if (a_state->format == SG_VERTEXFORMAT_INVALID) {
@@ -25990,7 +26125,11 @@ _SOKOL_PRIVATE sg_pipeline_desc _sg_pipeline_desc_defaults(const sg_pipeline_des
             break;
         }
         SOKOL_ASSERT((a_state->buffer_index >= 0) && (a_state->buffer_index < SG_MAX_VERTEXBUFFER_BINDSLOTS));
+<<<<<<< HEAD
         if (use_auto_offset[a_state->buffer_index]) {
+=======
+        if (use_auto_offset) {
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
             a_state->offset = auto_offset[a_state->buffer_index];
         }
         auto_offset[a_state->buffer_index] += _sg_vertexformat_bytesize(a_state->format);

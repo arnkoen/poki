@@ -1825,9 +1825,12 @@ typedef struct sapp_allocator {
     _SAPP_LOGITEM_XMACRO(WGPU_REQUEST_ADAPTER_STATUS_ERROR, "wgpu: requesting adapter failed with status 'error'") \
     _SAPP_LOGITEM_XMACRO(WGPU_REQUEST_ADAPTER_STATUS_UNKNOWN, "wgpu: requesting adapter failed with status 'unknown'") \
     _SAPP_LOGITEM_XMACRO(WGPU_CREATE_INSTANCE_FAILED, "wgpu: failed to create instance") \
+<<<<<<< HEAD
     _SAPP_LOGITEM_XMACRO(VULKAN_DEBUG_GENERAL, "") \
     _SAPP_LOGITEM_XMACRO(VULKAN_DEBUG_VALIDATION, "") \
     _SAPP_LOGITEM_XMACRO(VULKAN_DEBUG_PERFORMANCE, "") \
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     _SAPP_LOGITEM_XMACRO(VULKAN_REQUIRED_INSTANCE_EXTENSION_FUNCTION_MISSING, "vulkan: could not lookup a required instance extension function pointer") \
     _SAPP_LOGITEM_XMACRO(VULKAN_ALLOC_DEVICE_MEMORY_NO_SUITABLE_MEMORY_TYPE, "vulkan: could not find suitable memory type") \
     _SAPP_LOGITEM_XMACRO(VULKAN_ALLOCATE_MEMORY_FAILED, "vulkan: vkAllocateMemory() failed!") \
@@ -2808,8 +2811,11 @@ typedef struct {
     } sync[_SAPP_VK_MAX_SWAPCHAIN_IMAGES];
     struct {
         PFN_vkSetDebugUtilsObjectNameEXT set_debug_utils_object_name_ext;
+<<<<<<< HEAD
         PFN_vkCreateDebugUtilsMessengerEXT create_debug_utils_messenger_ext;
         PFN_vkDestroyDebugUtilsMessengerEXT destroy_debug_utils_messenger_ext;
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     } ext;
 } _sapp_vk_t;
 #endif
@@ -4025,6 +4031,7 @@ _SOKOL_PRIVATE void _sapp_wgpu_create_swapchain(bool called_from_resize) {
     }
     wgpuSurfaceConfigure(_sapp.wgpu.surface, &surf_conf);
 
+<<<<<<< HEAD
     if (depth_fmt != SAPP_PIXELFORMAT_NONE) {
         _SAPP_STRUCT(WGPUTextureDescriptor, ds_desc);
         ds_desc.usage = WGPUTextureUsage_RenderAttachment;
@@ -4050,6 +4057,27 @@ _SOKOL_PRIVATE void _sapp_wgpu_create_swapchain(bool called_from_resize) {
     }
 
     if (sample_count > 1) {
+=======
+    _SAPP_STRUCT(WGPUTextureDescriptor, ds_desc);
+    ds_desc.usage = WGPUTextureUsage_RenderAttachment;
+    ds_desc.dimension = WGPUTextureDimension_2D;
+    ds_desc.size.width = (uint32_t)_sapp.framebuffer_width;
+    ds_desc.size.height = (uint32_t)_sapp.framebuffer_height;
+    ds_desc.size.depthOrArrayLayers = 1;
+    ds_desc.format = WGPUTextureFormat_Depth32FloatStencil8;
+    ds_desc.mipLevelCount = 1;
+    ds_desc.sampleCount = (uint32_t)_sapp.sample_count;
+    _sapp.wgpu.depth_stencil_tex = wgpuDeviceCreateTexture(_sapp.wgpu.device, &ds_desc);
+    if (0 == _sapp.wgpu.depth_stencil_tex) {
+        _SAPP_PANIC(WGPU_SWAPCHAIN_CREATE_DEPTH_STENCIL_TEXTURE_FAILED);
+    }
+    _sapp.wgpu.depth_stencil_view = wgpuTextureCreateView(_sapp.wgpu.depth_stencil_tex, 0);
+    if (0 == _sapp.wgpu.depth_stencil_view) {
+        _SAPP_PANIC(WGPU_SWAPCHAIN_CREATE_DEPTH_STENCIL_VIEW_FAILED);
+    }
+
+    if (_sapp.sample_count > 1) {
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
         _SAPP_STRUCT(WGPUTextureDescriptor, msaa_desc);
         msaa_desc.usage = WGPUTextureUsage_RenderAttachment;
         msaa_desc.dimension = WGPUTextureDimension_2D;
@@ -4240,6 +4268,7 @@ _SOKOL_PRIVATE void _sapp_wgpu_create_device_and_swapchain(void) {
         SOKOL_ASSERT(cur_feature_index < _SAPP_WGPU_MAX_REQUESTED_FEATURES);
         requiredFeatures[cur_feature_index++] = WGPUFeatureName_Float32Filterable;
     }
+<<<<<<< HEAD
     if (wgpuAdapterHasFeature(_sapp.wgpu.adapter, WGPUFeatureName_Float32Blendable)) {
         SOKOL_ASSERT(cur_feature_index < _SAPP_WGPU_MAX_REQUESTED_FEATURES);
         requiredFeatures[cur_feature_index++] = WGPUFeatureName_Float32Blendable;
@@ -4247,6 +4276,11 @@ _SOKOL_PRIVATE void _sapp_wgpu_create_device_and_swapchain(void) {
     if (wgpuAdapterHasFeature(_sapp.wgpu.adapter, WGPUFeatureName_TextureFormatsTier2)) {
         SOKOL_ASSERT(cur_feature_index < _SAPP_WGPU_MAX_REQUESTED_FEATURES);
         requiredFeatures[cur_feature_index++] = WGPUFeatureName_TextureFormatsTier2;
+=======
+    if (wgpuAdapterHasFeature(_sapp.wgpu.adapter, WGPUFeatureName_DualSourceBlending)) {
+        SOKOL_ASSERT(cur_feature_index < _SAPP_WGPU_MAX_REQUESTED_FEATURES);
+        requiredFeatures[cur_feature_index++] = WGPUFeatureName_DualSourceBlending;
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     }
     #undef _SAPP_WGPU_MAX_REQUESTED_FEATURES
 
@@ -4391,6 +4425,7 @@ _SOKOL_PRIVATE void _sapp_vk_load_instance_ext_funcs(void) {
         if (0 == _sapp.vk.ext.set_debug_utils_object_name_ext) {
             _SAPP_PANIC(VULKAN_REQUIRED_INSTANCE_EXTENSION_FUNCTION_MISSING);
         }
+<<<<<<< HEAD
         _sapp.vk.ext.create_debug_utils_messenger_ext = (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(_sapp.vk.instance, "vkCreateDebugUtilsMessengerEXT");
         if (0 == _sapp.vk.ext.create_debug_utils_messenger_ext) {
             _SAPP_PANIC(VULKAN_REQUIRED_INSTANCE_EXTENSION_FUNCTION_MISSING);
@@ -4399,6 +4434,8 @@ _SOKOL_PRIVATE void _sapp_vk_load_instance_ext_funcs(void) {
         if (0 == _sapp.vk.ext.destroy_debug_utils_messenger_ext) {
             _SAPP_PANIC(VULKAN_REQUIRED_INSTANCE_EXTENSION_FUNCTION_MISSING);
         }
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     #endif
 }
 
@@ -4951,6 +4988,53 @@ _SOKOL_PRIVATE void _sapp_vk_swapchain_create_surface(
     }
     SOKOL_ASSERT(surf->view);
     _sapp_vk_set_object_label(VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)surf->view, view_debug_label);
+<<<<<<< HEAD
+=======
+}
+
+_SOKOL_PRIVATE uint32_t _sapp_vk_swapchain_min_image_count(const VkSurfaceCapabilitiesKHR* surf_caps) {
+    // FIXME: figure out why at least 3 swapchain images are required to appease the validation layer
+    // (on the Linux Intel driver, present-mode-fifo has a surf_caps.minImageCount == 3, while
+    // on Windows surf_caps.minImageCount == 2, and using this directly causes validation layer
+    // errors about the present-complete semaphore (to reproduce simply change the '= 3' below to '= 2')
+    SOKOL_ASSERT(surf_caps);
+    const uint32_t required_image_count = 3;
+    uint32_t min_image_count = surf_caps->minImageCount;
+    if (min_image_count < required_image_count) {
+        min_image_count = required_image_count;
+    }
+    return min_image_count;
+}
+
+_SOKOL_PRIVATE void _sapp_vk_create_swapchain_image_view(uint32_t image_index) {
+    SOKOL_ASSERT(_sapp.vk.device);
+    SOKOL_ASSERT(image_index < _sapp.vk.num_swapchain_images);
+    SOKOL_ASSERT(_sapp.vk.swapchain_images[image_index]);
+    SOKOL_ASSERT(0 == _sapp.vk.swapchain_views[image_index]);
+
+    _SAPP_STRUCT(VkImageViewCreateInfo, view_create_info);
+    view_create_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view_create_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view_create_info.format = _sapp.vk.surface_format.format;
+    view_create_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    view_create_info.subresourceRange.levelCount = 1;
+    view_create_info.subresourceRange.layerCount = 1;
+    view_create_info.image = _sapp.vk.swapchain_images[image_index];
+    VkResult res = vkCreateImageView(_sapp.vk.device, &view_create_info, 0, &_sapp.vk.swapchain_views[image_index]);
+    if (res != VK_SUCCESS) {
+        _SAPP_PANIC(VULKAN_SWAPCHAIN_CREATE_IMAGE_VIEW_FAILED);
+    }
+    SOKOL_ASSERT(_sapp.vk.swapchain_views[image_index]);
+    _sapp_vk_set_object_label(VK_OBJECT_TYPE_IMAGE_VIEW, (uint64_t)_sapp.vk.swapchain_views[image_index], "swapchain_view");
+}
+
+_SOKOL_PRIVATE void _sapp_vk_destroy_swapchain_image_view(uint32_t image_index) {
+    SOKOL_ASSERT(_sapp.vk.device);
+    SOKOL_ASSERT(image_index < _sapp.vk.num_swapchain_images);
+    SOKOL_ASSERT(_sapp.vk.swapchain_views[image_index]);
+    vkDestroyImageView(_sapp.vk.device, _sapp.vk.swapchain_views[image_index], 0);
+    _sapp.vk.swapchain_views[image_index] = 0;
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 }
 
 _SOKOL_PRIVATE uint32_t _sapp_vk_swapchain_min_image_count(const VkSurfaceCapabilitiesKHR* surf_caps) {
@@ -5065,6 +5149,7 @@ _SOKOL_PRIVATE void _sapp_vk_create_swapchain(void) {
     const uint32_t fb_width = surf_caps.currentExtent.width;
     const uint32_t fb_height = surf_caps.currentExtent.height;
 
+<<<<<<< HEAD
     // minized window has zero width/height on some platforms (e.g. Windows)
     if ((0 == fb_width) || (0 == fb_height)) {
         if (_sapp.vk.swapchain_valid) {
@@ -5083,6 +5168,10 @@ _SOKOL_PRIVATE void _sapp_vk_create_swapchain(void) {
     if (_sapp.desc.disable_vsync && _sapp_vk_has_present_mode(VK_PRESENT_MODE_IMMEDIATE_KHR)) {
         present_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
     }
+=======
+    _sapp.vk.surface_format = _sapp_vk_pick_surface_format();
+    const VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
     _SAPP_STRUCT(VkSwapchainCreateInfoKHR, create_info);
     create_info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
@@ -5109,7 +5198,15 @@ _SOKOL_PRIVATE void _sapp_vk_create_swapchain(void) {
     SOKOL_ASSERT(_sapp.vk.swapchain);
 
     if (old_swapchain) {
+<<<<<<< HEAD
         _sapp_vk_destroy_associated_swapchain_resources();
+=======
+        // NOTE: destroying the depth- and msaa-surfaces happens
+        // down in the respective _sapp_vk_swapchain_create_surface() calls!
+        for (uint32_t i = 0; i < _sapp.vk.num_swapchain_images; i++) {
+            _sapp_vk_destroy_swapchain_image_view(i);
+        }
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
         vkDestroySwapchainKHR(_sapp.vk.device, old_swapchain, 0);
     }
 
@@ -5126,6 +5223,7 @@ _SOKOL_PRIVATE void _sapp_vk_create_swapchain(void) {
     }
 
     // create depth-stencil buffer
+<<<<<<< HEAD
     if (wants_depth) {
         VkFormat format = VK_FORMAT_D32_SFLOAT;
         VkImageAspectFlags aspect_mask = VK_IMAGE_ASPECT_DEPTH_BIT;
@@ -5143,6 +5241,18 @@ _SOKOL_PRIVATE void _sapp_vk_create_swapchain(void) {
             "swapchain_depthstencil_image",
             "swapchain_depthstencil_view");
     }
+=======
+    _sapp_vk_swapchain_create_surface(&_sapp.vk.depth,
+        recreate,
+        VK_FORMAT_D32_SFLOAT_S8_UINT,
+        fb_width,
+        fb_height,
+        (VkSampleCountFlagBits)_sapp.sample_count,
+        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+        VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT,
+        "swapchain_depthstencil_image",
+        "swapchain_depthstencil_view");
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
     // optionally create MSAA surface
     if (wants_msaa) {
@@ -5150,7 +5260,11 @@ _SOKOL_PRIVATE void _sapp_vk_create_swapchain(void) {
             _sapp.vk.surface_format.format,
             fb_width,
             fb_height,
+<<<<<<< HEAD
             (VkSampleCountFlagBits)_sapp.desc.sample_count,
+=======
+            (VkSampleCountFlagBits)_sapp.sample_count,
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
             VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
             VK_IMAGE_ASPECT_COLOR_BIT,
             "swapchain_msaa_image",
@@ -5161,8 +5275,28 @@ _SOKOL_PRIVATE void _sapp_vk_create_swapchain(void) {
     // _sapp.framebuffer_width/height
     _sapp.framebuffer_width = (int)fb_width;
     _sapp.framebuffer_height = (int)fb_height;
+<<<<<<< HEAD
     _sapp_vk_create_sync_objects();
     _sapp.vk.swapchain_valid = true;
+=======
+}
+
+_SOKOL_PRIVATE void _sapp_vk_destroy_swapchain(void) {
+    SOKOL_ASSERT(_sapp.vk.device);
+    SOKOL_ASSERT(_sapp.vk.swapchain);
+    SOKOL_ASSERT(_sapp.vk.num_swapchain_images > 0);
+    if (_sapp.vk.msaa.img) {
+        _sapp_vk_swapchain_destroy_surface(&_sapp.vk.msaa);
+    }
+    _sapp_vk_swapchain_destroy_surface(&_sapp.vk.depth);
+    for (uint32_t i = 0; i < _sapp.vk.num_swapchain_images; i++) {
+        _sapp_vk_destroy_swapchain_image_view(i);
+        _sapp.vk.swapchain_images[i] = 0;
+    }
+    vkDestroySwapchainKHR(_sapp.vk.device, _sapp.vk.swapchain, 0);
+    _sapp.vk.swapchain = 0;
+    _sapp.vk.num_swapchain_images = 0;
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 }
 
 #if defined(_SAPP_LINUX)
@@ -5193,9 +5327,12 @@ _SOKOL_PRIVATE void _sapp_vk_recreate_swapchain(void) {
 _SOKOL_PRIVATE void _sapp_vk_init(void) {
     _sapp_vk_create_instance();
     _sapp_vk_load_instance_ext_funcs();
+<<<<<<< HEAD
     #if defined(SOKOL_DEBUG)
     _sapp_vk_create_debug_utils_messenger();
     #endif
+=======
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     _sapp_vk_create_surface();
     _sapp_vk_pick_physical_device();
     _sapp_vk_create_device();
@@ -5258,6 +5395,7 @@ _SOKOL_PRIVATE void _sapp_vk_swapchain_next(void) {
 
 _SOKOL_PRIVATE void _sapp_vk_present(void) {
     SOKOL_ASSERT(_sapp.vk.queue);
+<<<<<<< HEAD
     if (_sapp.vk.swapchain_acquired) {
         // only place where swapchain_acquired flag is set to false
         _sapp.vk.swapchain_acquired = false;
@@ -5279,6 +5417,22 @@ _SOKOL_PRIVATE void _sapp_vk_present(void) {
         } else if (res != VK_SUCCESS) {
             _SAPP_WARN(VULKAN_QUEUE_PRESENT_FAILED);
         }
+=======
+    _SAPP_STRUCT(VkPresentInfoKHR, present_info);
+    present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    present_info.waitSemaphoreCount = 1;
+    // NOTE: using the current swapchain image index here instead of `sync_slot` is *NOT* a bug! The render_finished_semaphore *must*
+    // be associated with the current swapchain image in case the swapchain implementation doesn't return swapchain images in order
+    present_info.pWaitSemaphores = &_sapp.vk.sync[_sapp.vk.cur_swapchain_image_index].render_finished_sem;
+    present_info.swapchainCount = 1;
+    present_info.pSwapchains = &_sapp.vk.swapchain;
+    present_info.pImageIndices = &_sapp.vk.cur_swapchain_image_index;
+    VkResult res = vkQueuePresentKHR(_sapp.vk.queue, &present_info);
+    if ((res == VK_ERROR_OUT_OF_DATE_KHR) || (res == VK_SUBOPTIMAL_KHR)) {
+        _sapp_vk_recreate_swapchain();
+    } else if (res != VK_SUCCESS) {
+        _SAPP_WARN(VULKAN_QUEUE_PRESENT_FAILED);
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     }
 }
 
@@ -6795,6 +6949,7 @@ _SOKOL_PRIVATE void _sapp_ios_mtl_discard_state(void) {
 
 _SOKOL_PRIVATE bool _sapp_ios_mtl_update_framebuffer_dimensions(CGRect screen_rect) {
     // get current screen size and if it changed, update the MTKView drawable size
+<<<<<<< HEAD
     _sapp.framebuffer_width = _sapp_roundf_gzero(screen_rect.size.width * _sapp.dpi_scale);
     _sapp.framebuffer_height = _sapp_roundf_gzero(screen_rect.size.height * _sapp.dpi_scale);
     const CGSize cur_size = _sapp.mtl.layer.drawableSize;
@@ -6806,7 +6961,24 @@ _SOKOL_PRIVATE bool _sapp_ios_mtl_update_framebuffer_dimensions(CGRect screen_re
         _sapp.mtl.layer.drawableSize = drawable_size;
         _sapp.mtl.layer.frame = screen_rect;
         _sapp_mtl_swapchain_resize(_sapp.framebuffer_width, _sapp.framebuffer_height);
+=======
+    const int screen_width = _sapp_roundf_gzero(screen_rect.size.width * _sapp.dpi_scale);
+    const int screen_height = _sapp_roundf_gzero(screen_rect.size.height * _sapp.dpi_scale);
+    const CGSize view_size = _sapp.ios.view.drawableSize;
+    const int view_width = _sapp_roundf_gzero(view_size.width);
+    const int view_height = _sapp_roundf_gzero(view_size.height);
+    const bool needs_update = (screen_width != view_width) || (screen_height != view_height);
+    if (needs_update) {
+        const CGSize drawable_size = { (CGFloat) screen_width, (CGFloat) screen_height };
+        _sapp.ios.view.drawableSize = drawable_size;
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     }
+    // now separately, get the current drawable's size
+    const int cur_fb_width = _sapp_roundf_gzero(_sapp.ios.view.currentDrawable.texture.width);
+    const int cur_fb_height = _sapp_roundf_gzero(_sapp.ios.view.currentDrawable.texture.height);
+    const bool dim_changed = (cur_fb_width != _sapp.framebuffer_width) || (cur_fb_height != _sapp.framebuffer_height);
+    _sapp.framebuffer_width = cur_fb_width;
+    _sapp.framebuffer_height = cur_fb_height;
     return dim_changed;
 }
 #endif
@@ -6971,6 +7143,7 @@ _SOKOL_PRIVATE void _sapp_ios_update_dimensions(void) {
 }
 
 _SOKOL_PRIVATE void _sapp_ios_frame(void) {
+<<<<<<< HEAD
     _sapp_timing_update(&_sapp.timing, 0.0);
     #if defined(SOKOL_METAL)
     _sapp_ios_mtl_timing_update();
@@ -6982,6 +7155,15 @@ _SOKOL_PRIVATE void _sapp_ios_frame(void) {
         _sapp_ios_update_dimensions();
         _sapp_frame();
     }
+=======
+    // NOTE: it's not great to call _sapp_ios_update_dimensions() so early in
+    // the frame, since this calls MTKView.currentDrawable, which should be
+    // delayed until the latest possible moment (e.g. sapp_get_swapchain()).
+    // MTKView is on the chopping block anyway though, so don't bother too much
+    // getting it right until MTKView is replaced with CAMetalLayer.
+    _sapp_ios_update_dimensions();
+    _sapp_frame();
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 }
 
 _SOKOL_PRIVATE void _sapp_ios_show_keyboard(bool shown) {
@@ -9042,6 +9224,7 @@ _SOKOL_PRIVATE void _sapp_d3d11_create_default_render_target(void) {
     hr = _sapp_d3d11_CreateRenderTargetView(_sapp.d3d11.device, (ID3D11Resource*)_sapp.d3d11.rt, &d3d11_rtv_desc, &_sapp.d3d11.rtv);
     SOKOL_ASSERT(SUCCEEDED(hr) && _sapp.d3d11.rtv);
 
+<<<<<<< HEAD
     // common desc for MSAA and depth-stencil texture
     if (wants_depth || wants_msaa) {
         _SAPP_STRUCT(D3D11_TEXTURE2D_DESC, tex_desc);
@@ -9053,6 +9236,18 @@ _SOKOL_PRIVATE void _sapp_d3d11_create_default_render_target(void) {
         tex_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
         tex_desc.SampleDesc.Count = (UINT) _sapp.desc.sample_count;
         tex_desc.SampleDesc.Quality = (UINT) wants_msaa ? D3D11_STANDARD_MULTISAMPLE_PATTERN : 0;
+=======
+    /* common desc for MSAA and depth-stencil texture */
+    _SAPP_STRUCT(D3D11_TEXTURE2D_DESC, tex_desc);
+    tex_desc.Width = (UINT)_sapp.framebuffer_width;
+    tex_desc.Height = (UINT)_sapp.framebuffer_height;
+    tex_desc.MipLevels = 1;
+    tex_desc.ArraySize = 1;
+    tex_desc.Usage = D3D11_USAGE_DEFAULT;
+    tex_desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+    tex_desc.SampleDesc.Count = (UINT) _sapp.sample_count;
+    tex_desc.SampleDesc.Quality = (UINT) (_sapp.sample_count > 1 ? D3D11_STANDARD_MULTISAMPLE_PATTERN : 0);
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
         // create MSAA texture and view if antialiasing requested
         if (wants_msaa) {
@@ -9326,6 +9521,7 @@ _SOKOL_PRIVATE int _sapp_wgl_find_pixel_format(void) {
         }
 
         _SAPP_STRUCT(_sapp_gl_fbconfig, u);
+<<<<<<< HEAD
         u.red_bits     = query_results[red_bits_idx];
         u.green_bits   = query_results[green_bits_idx];
         u.blue_bits    = query_results[blue_bits_idx];
@@ -9342,6 +9538,16 @@ _SOKOL_PRIVATE int _sapp_wgl_find_pixel_format(void) {
             SOKOL_ASSERT(framebuffer_srgb_capable_idx);
             u.srgb_capable = 0 != query_results[framebuffer_srgb_capable_idx];
         }
+=======
+        u.red_bits     = query_results[result_red_bits_index];
+        u.green_bits   = query_results[result_green_bits_index];
+        u.blue_bits    = query_results[result_blue_bits_index];
+        u.alpha_bits   = query_results[result_alpha_bits_index];
+        u.depth_bits   = query_results[result_depth_bits_index];
+        u.stencil_bits = query_results[result_stencil_bits_index];
+        u.doublebuffer = 0 != query_results[result_double_buffer_index];
+        u.samples = query_results[result_samples_index]; // NOTE: If arb_multisample is not supported  - just takes the default 0
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 
         // Test if this pixel format is better than the previous one
         if (_sapp_gl_select_fbconfig(&fbselect, &desired, &u)) {
@@ -9906,6 +10112,32 @@ _SOKOL_PRIVATE void _sapp_win32_files_dropped(HDROP hdrop) {
     }
 }
 
+<<<<<<< HEAD
+=======
+_SOKOL_PRIVATE void _sapp_win32_timing_measure(void) {
+    #if defined(SOKOL_D3D11)
+        // on D3D11, use the more precise DXGI timestamp
+        if (_sapp.d3d11.use_dxgi_frame_stats) {
+            _SAPP_STRUCT(DXGI_FRAME_STATISTICS, dxgi_stats);
+            HRESULT hr = _sapp_dxgi_GetFrameStatistics(_sapp.d3d11.swap_chain, &dxgi_stats);
+            if (SUCCEEDED(hr)) {
+                if (dxgi_stats.SyncRefreshCount != _sapp.d3d11.sync_refresh_count) {
+                    _sapp.d3d11.sync_refresh_count = dxgi_stats.SyncRefreshCount;
+                    LARGE_INTEGER qpc = dxgi_stats.SyncQPCTime;
+                    const uint64_t now = (uint64_t)_sapp_int64_muldiv(qpc.QuadPart - _sapp.timing.timestamp.win.start.QuadPart, 1000000000, _sapp.timing.timestamp.win.freq.QuadPart);
+                    _sapp_timing_external(&_sapp.timing, (double)now / 1000000000.0);
+                }
+                return;
+            }
+        }
+        // fallback if swap model isn't "flip-discard" or GetFrameStatistics failed for another reason
+        _sapp_timing_measure(&_sapp.timing);
+    #else
+        _sapp_timing_measure(&_sapp.timing);
+    #endif
+}
+
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
 _SOKOL_PRIVATE void _sapp_win32_frame(bool from_winproc) {
     #if defined(SOKOL_WGPU)
         _sapp_wgpu_frame();
@@ -14906,6 +15138,14 @@ SOKOL_API_IMPL sapp_environment sapp_get_environment(void) {
 SOKOL_API_IMPL sapp_swapchain sapp_acquire_swapchain(void) {
     SOKOL_ASSERT(_sapp.valid);
     _SAPP_STRUCT(sapp_swapchain, res);
+<<<<<<< HEAD
+=======
+    res.width = sapp_width();
+    res.height = sapp_height();
+    res.color_format = sapp_color_format();
+    res.depth_format = sapp_depth_format();
+    res.sample_count = sapp_sample_count();
+>>>>>>> 39ff5f6cf351c5be537f2453a2c7373cce6400e5
     #if defined(SOKOL_METAL)
         #if defined(_SAPP_MACOS)
             if (_sapp_macos_mtl_is_obscured()) {
